@@ -266,11 +266,20 @@ export function toCii(model: EinvoiceModel, profile: 'en16931' | 'xrechnung'): s
       el(
         'ram:ApplicableHeaderTradeDelivery',
         null,
-        when(model.deliveryCountry, () =>
+        when(model.deliverTo, () =>
           el(
             'ram:ShipToTradeParty',
             null,
-            el('ram:PostalTradeAddress', null, text('ram:CountryID', model.deliveryCountry)),
+            text('ram:Name', model.deliverTo?.name),
+            el(
+              'ram:PostalTradeAddress',
+              null,
+              text('ram:PostcodeCode', model.deliverTo?.address.postalCode),
+              text('ram:LineOne', model.deliverTo?.address.street),
+              text('ram:LineTwo', model.deliverTo?.address.streetExtra),
+              text('ram:CityName', model.deliverTo?.address.city),
+              text('ram:CountryID', model.deliverTo?.address.countryCode),
+            ),
           ),
         ),
         when(model.deliveryDate, () =>

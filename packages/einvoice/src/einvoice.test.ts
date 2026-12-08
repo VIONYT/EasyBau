@@ -278,6 +278,44 @@ describe('E-Rechnung aus festgeschriebener Rechnung', () => {
     await expectValid('zugferd-19', buildEinvoice(doc, ctx, 'zugferd').xml)
   })
 
+  it('writes the Baustelle as Lieferanschrift (BG-13/BG-15) in all formats', async () => {
+    const doc = invoice(standardItems(), {
+      recipient: { einvoiceFormat: 'xrechnung_cii', einvoiceEmail: 'rechnung@wohnbau.example' },
+    })
+    const site = {
+      street: 'Baustraße 7',
+      streetExtra: 'Haus B',
+      postalCode: '30449',
+      city: 'Hannover',
+      countryCode: 'DE',
+    }
+    const withSite = { ...ctx, site }
+    expect(einvoiceFromDocument(doc, withSite, 'zugferd').deliverTo).toEqual({
+      name: doc.project.name,
+      address: site,
+    })
+    const cii = buildEinvoice(doc, withSite, 'xrechnung_cii').xml
+    expect(cii).toContain('<ram:ShipToTradeParty>')
+    expect(cii).toContain('<ram:LineOne>Baustraße 7</ram:LineOne>')
+    const ubl = buildEinvoice(
+      {
+        ...doc,
+        recipient: {
+          ...(doc.recipient as NonNullable<typeof doc.recipient>),
+          einvoiceFormat: 'xrechnung_ubl',
+        },
+      },
+      withSite,
+      'xrechnung_ubl',
+    ).xml
+    expect(ubl).toContain('<cbc:StreetName>Baustraße 7</cbc:StreetName>')
+    expect(ubl).toContain('<cac:DeliveryParty>')
+    expect(einvoiceFromDocument(doc, ctx, 'zugferd').deliverTo).toBeNull()
+    await expectValid('zugferd-site', buildEinvoice(doc, withSite, 'zugferd').xml)
+    await expectValid('xrechnung-cii-site', cii)
+    await expectValid('xrechnung-ubl-site', ubl)
+  })
+
   it('writes intra-community services with deliver-to country', async () => {
     const doc = invoice(standardItems(), {
       taxMode: 'intra_eu',
@@ -294,7 +332,7 @@ describe('E-Rechnung aus festgeschriebener Rechnung', () => {
       },
     })
     const model = einvoiceFromDocument(doc, ctx, 'zugferd')
-    expect(model.deliveryCountry).toBe('AT')
+    expect(model.deliverTo?.address.countryCode).toBe('AT')
     await expectValid('zugferd-intra-eu', buildEinvoice(doc, ctx, 'zugferd').xml)
   })
 

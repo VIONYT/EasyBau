@@ -1,6 +1,6 @@
-import type { BillableDeliveryNote, CancelInvoiceResult, DocumentDetail } from '@easybau/schemas'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import type { BillableDeliveryNote, CancelInvoiceResult, DocumentDetail } from '@easybau/schemas'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, createHarness, type Harness } from './testing/harness.js'
 
@@ -255,7 +255,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Lieferscheine (integration)', () => 
       reason: 'Falsche Baustelle',
     })
     expect(cancelled.statusCode, cancelled.body).toBe(200)
-    expect(cancelled.json()).toMatchObject({ status: 'cancelled', cancelReason: 'Falsche Baustelle' })
+    expect(cancelled.json()).toMatchObject({
+      status: 'cancelled',
+      cancelReason: 'Falsche Baustelle',
+    })
     expect(
       (await admin.post(`/api/v1/documents/${note.id}/cancel-delivery-note`, { reason: 'nochmal' }))
         .statusCode,
@@ -299,4 +302,3 @@ describe.skipIf(!process.env.DATABASE_URL)('Lieferscheine (integration)', () => 
     expect(existsSync(join(h.storageDir, 'objects', key))).toBe(false)
   })
 })
-

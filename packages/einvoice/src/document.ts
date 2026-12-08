@@ -2,6 +2,7 @@ import type { DocumentDetail, DocumentItem, EinvoiceFormat } from '@easybau/sche
 import { Decimal } from 'decimal.js'
 import { decimal } from './format.js'
 import type {
+  EinvoiceAddress,
   EinvoiceAllowanceCharge,
   EinvoiceLine,
   EinvoiceModel,
@@ -16,6 +17,8 @@ export interface EinvoiceContext {
   unitCodes: ReadonlyMap<string, string>
   /** Storno: date of the cancelled invoice (BG-3, BT-26). */
   cancelledInvoiceDate?: string | null
+  /** Baustelle of the project: Lieferanschrift (BG-15) when street, postcode and city are set. */
+  site?: EinvoiceAddress | null
 }
 
 export interface EinvoiceProblem {
@@ -373,7 +376,20 @@ export function einvoiceFromDocument(
     notes: notesOf(doc),
     period: start && end && !sameDay ? { start, end } : null,
     deliveryDate: sameDay ? start : null,
-    deliveryCountry: doc.taxMode === 'intra_eu' ? recipient.address.countryCode : null,
+    deliverTo: ctx.site
+      ? { name: doc.project.name, address: ctx.site }
+      : doc.taxMode === 'intra_eu'
+        ? {
+            name: null,
+            address: {
+              street: null,
+              streetExtra: null,
+              postalCode: null,
+              city: null,
+              countryCode: recipient.address.countryCode,
+            },
+          }
+        : null,
     precedingInvoices: preceding,
     seller,
     buyer,

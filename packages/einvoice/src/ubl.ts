@@ -141,20 +141,35 @@ export function toUbl(model: EinvoiceModel): string {
     ),
     party('cac:AccountingSupplierParty', model.seller),
     party('cac:AccountingCustomerParty', model.buyer),
-    when(model.deliveryDate || model.deliveryCountry, () =>
+    when(model.deliveryDate || model.deliverTo, () =>
       el(
         'cac:Delivery',
         null,
         text('cbc:ActualDeliveryDate', model.deliveryDate),
-        when(model.deliveryCountry, () =>
+        when(model.deliverTo, () =>
           el(
             'cac:DeliveryLocation',
             null,
             el(
               'cac:Address',
               null,
-              el('cac:Country', null, text('cbc:IdentificationCode', model.deliveryCountry)),
+              text('cbc:StreetName', model.deliverTo?.address.street),
+              text('cbc:AdditionalStreetName', model.deliverTo?.address.streetExtra),
+              text('cbc:CityName', model.deliverTo?.address.city),
+              text('cbc:PostalZone', model.deliverTo?.address.postalCode),
+              el(
+                'cac:Country',
+                null,
+                text('cbc:IdentificationCode', model.deliverTo?.address.countryCode),
+              ),
             ),
+          ),
+        ),
+        when(model.deliverTo?.name, () =>
+          el(
+            'cac:DeliveryParty',
+            null,
+            el('cac:PartyName', null, text('cbc:Name', model.deliverTo?.name)),
           ),
         ),
       ),
