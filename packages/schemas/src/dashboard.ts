@@ -63,6 +63,7 @@ export type SearchKind =
   | 'project'
   | 'contact'
   | 'document'
+  | 'item'
   | 'catalog'
   | 'incoming'
   | 'sheet'

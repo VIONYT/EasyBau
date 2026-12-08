@@ -20,6 +20,7 @@ function routeOf(hit: SearchHit): Route {
     case 'project':
       return { view: 'project', id: hit.id, section: 'overview' }
     case 'document':
+    case 'item':
       return { view: 'document', id: hit.id }
     case 'incoming':
       return { view: 'incomingInvoice', id: hit.id }

@@ -982,6 +982,7 @@ const de = {
   'search.kind.project': 'Projekte',
   'search.kind.contact': 'Kontakte',
   'search.kind.document': 'Dokumente',
+  'search.kind.item': 'Positionen',
   'search.kind.catalog': 'Stammdaten',
   'search.kind.incoming': 'Eingangsrechnungen',
   'search.kind.sheet': 'Aufmaßblätter',

@@ -187,6 +187,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       // The site team finds its project, but neither contacts nor documents.
       expect((await search(worker, 'wohnbau')).groups.map((g) => g.kind)).toEqual(['project'])
+      // Positionen: each document with a matching position once (the quote and its follow-ups).
+      const items = await search(admin, 'streichen')
+      expect(items.groups.map((g) => g.kind)).toEqual(['item'])
+      const hits = items.groups[0]?.hits ?? []
+      expect(new Set(hits.map((h) => h.id)).size).toBe(hits.length)
+      expect(hits.find((h) => h.id === quote.id)).toMatchObject({
+        projectId,
+        label: expect.stringMatching(/Wände streichen$/),
+        detail: expect.stringMatching(/^Angebot · /),
+      })
+      expect((await search(worker, 'streichen')).groups).toEqual([])
       expect((await admin.get('/api/v1/search?q=a')).statusCode).toBe(400)
     })
 

@@ -195,6 +195,38 @@ async function search(tx: Tx, auth: AuthContext, q: string): Promise<SearchResul
       })),
     )
   }
+  if (may('document.read')) {
+    // Positionen: one hit per document (its best matching position), linking to the document.
+    const items = await tx<
+      (Omit<SearchHit, 'kind' | 'label'> & {
+        type: string
+        number: string | null
+        oz: string | null
+        shortText: string | null
+      })[]
+    >`
+      select * from (
+        select distinct on (d.id) d.id, d.type, d.number, i.oz, i.short_text as "shortText",
+               p.id as "projectId", concat_ws(' · ', p.number, p.name) as detail,
+               d.document_date, d.created_at, ${rank("coalesce(i.short_text, '')")} as rank
+        from document_item i join document d on d.id = i.document_id join project p on p.id = d.project_id
+        where ${projectVisibility(tx, auth)}
+          and (i.short_text ilike ${pattern} or i.long_text ilike ${pattern})
+        order by d.id, ${rank("coalesce(i.short_text, '')")}, i.sort
+      ) hits
+      order by rank, document_date desc, created_at desc limit 8`
+    add(
+      'item',
+      items.map(({ id, type, number, oz, shortText, projectId, detail }) => ({
+        id,
+        projectId,
+        label: [oz && `Pos. ${oz}`, shortText].filter(Boolean).join(' · ') || '–',
+        detail: [DOCUMENT_LABEL[type] ?? type, number ?? 'Entwurf', detail]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    )
+  }
   if (may('catalog.read')) {
     add(
       'catalog',
