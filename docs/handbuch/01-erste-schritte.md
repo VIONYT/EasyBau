@@ -66,4 +66,4 @@ Ohne Netz zeigt die Übersicht die Baustellen und Projekte vom Gerät; Beträge 
 
 ## Benachrichtigungen
 
-EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.
+EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Für Regieberichte (Stundenlohnzettel) erinnert EasyBau die Projektmitglieder und wer den Bericht angelegt hat, wenn die Frist zum Vorlegen beim Auftraggeber (VOB/B § 15 Abs. 3) heute oder morgen endet oder vor höchstens einer Woche abgelaufen ist. Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.

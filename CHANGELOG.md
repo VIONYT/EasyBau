@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ## Unveröffentlicht
 
+### Neu
+- **Erinnerung an Stundenlohnzettel (Migration 0054):** Endet die Frist, einen Regiebericht dem Auftraggeber vorzulegen (VOB/B § 15 Abs. 3), heute oder morgen oder ist sie seit höchstens einer Woche abgelaufen, erhalten die Projektmitglieder und wer den Bericht angelegt hat eine Benachrichtigung (einmal je Bericht).
+
 ## 0.2.0 – 2026-11-27
 
 Datenbankstand Migration 0053 (läuft beim Start automatisch). Images: `ghcr.io/vionyt/easybau-app|web|kosit|backup:0.2.0` und `latest`. Update von 0.1.0: `APP_VERSION=0.2.0` (oder `latest`) in der `.env`, dann `docker compose pull && docker compose up -d`.

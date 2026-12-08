@@ -82,7 +82,11 @@ export interface SearchResult {
   groups: { kind: SearchKind; hits: SearchHit[] }[]
 }
 
-export type NotificationKind = 'invoice_overdue' | 'change_order_decided' | 'report_signed'
+export type NotificationKind =
+  | 'invoice_overdue'
+  | 'change_order_decided'
+  | 'report_signed'
+  | 'daywork_deadline'
 
 export interface NotificationItem {
   id: string
