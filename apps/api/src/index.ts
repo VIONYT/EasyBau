@@ -52,6 +52,7 @@ import { registerReportRoutes } from './routes/reports.js'
 import { registerRetentionRoutes } from './routes/retention.js'
 import { registerSettingsRoutes } from './routes/settings.js'
 import { registerSignatureRoutes } from './routes/signatures.js'
+import { registerTimeEntryRoutes } from './routes/time-entries.js'
 import { registerUserRoutes } from './routes/users.js'
 import { registerWebauthnRoutes } from './routes/webauthn.js'
 import { FieldCipher } from './security/crypto.js'
@@ -295,6 +296,7 @@ export function buildApi({
   registerMeasurementRoutes(app, services)
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
+  registerTimeEntryRoutes(app, services)
   registerChangeOrderRoutes(app, services)
   registerAccountRoutes(app, services)
   registerContactCsvRoutes(app, services)
