@@ -71,4 +71,55 @@ describe('postCalculation', () => {
     expect(result.timesCents).toBe(111n) // 2 × 55,55 ct, rounded once
     expect(result.actualContributionCents).toBe(-111n)
   })
+
+  it('compares Soll and Ist per position with assigned times', () => {
+    const calc = calculateItem({
+      quantity: '10',
+      costLines: [{ kind: 'labor', quantity: '0.5', unit: 'Std', unitCostCents: 4000 }],
+    })
+    const result = postCalculation({
+      planned: [
+        { id: 'a', byKind: calc.byKind, totalCents: calc.totalCents, laborHours: calc.laborHours },
+        { id: 'b', byKind: null, totalCents: 5000n, laborHours: '0' },
+        { id: 'c', byKind: calc.byKind, totalCents: calc.totalCents, laborHours: calc.laborHours },
+      ],
+      times: [
+        { minutes: 360, costPerHourCents: 4000n, itemId: 'a' },
+        { minutes: -60, costPerHourCents: 4000n, itemId: 'a' }, // Gegenbuchung
+        { minutes: 30, costPerHourCents: null, itemId: 'b' },
+        { minutes: 60, costPerHourCents: 3000n, itemId: 'gone' },
+        { minutes: 45, costPerHourCents: 4000n },
+      ],
+      costs: [],
+      plannedRevenueCents: null,
+      billedNetCents: 0n,
+    })
+    expect(result.positions).toEqual([
+      {
+        id: 'a',
+        planned: true,
+        plannedHours: '5.00',
+        actualHours: '5.00',
+        plannedLaborCents: 20000n,
+        actualLaborCents: 20000n,
+      },
+      {
+        id: 'b',
+        planned: true,
+        plannedHours: '0.00',
+        actualHours: '0.50',
+        plannedLaborCents: 0n,
+        actualLaborCents: 0n,
+      },
+      {
+        id: 'gone',
+        planned: false,
+        plannedHours: '0.00',
+        actualHours: '1.00',
+        plannedLaborCents: 0n,
+        actualLaborCents: 3000n,
+      },
+    ])
+    expect(result.unassignedHours).toBe('0.75')
+  })
 })

@@ -6,6 +6,7 @@ import type {
   TeamMember,
   TimeEntryDto,
   TimeEntryList,
+  TimePosition,
 } from '@easybau/schemas'
 import { Button, Notice } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
@@ -17,6 +18,7 @@ import { addDays, mondayOf, weekdayOf } from '../schedule'
 const today = () => new Date().toISOString().slice(0, 10)
 const hours = (minutes: number) =>
   `${Math.trunc(minutes / 60)}:${String(Math.abs(minutes % 60)).padStart(2, '0')} h`
+const positionLabel = (p: TimePosition) => [p.oz, p.shortText].filter(Boolean).join(' ')
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const dayLabel = (iso: string) =>
   `${WEEKDAYS[weekdayOf(iso)]} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`
@@ -262,6 +264,7 @@ function EntryRow({
         <span>
           {showPerson ? `${e.user.displayName} · ` : ''}
           {[e.project.number, e.project.name].filter(Boolean).join(' ')}
+          {e.position ? ` · ${positionLabel(e.position)}` : ''}
         </span>
         <span className="muted">
           {[e.breakMinutes ? tf('time.pause', { n: String(e.breakMinutes) }) : null, e.note, status]
@@ -310,6 +313,15 @@ function TimeForm({
       })
       .catch(() => undefined)
   }, [workDate, me.user.id])
+  // Nachkalkulation je Position: positions of the finalized contract, optional.
+  const [positions, setPositions] = useState<TimePosition[]>([])
+  useEffect(() => {
+    setPositions([])
+    if (!projectId) return
+    api<TimePosition[]>('GET', `/api/v1/projects/${projectId}/time-positions`)
+      .then(setPositions)
+      .catch(() => undefined)
+  }, [projectId])
   const form = useForm(async (data) => {
     const body = {
       id: crypto.randomUUID(),
@@ -320,6 +332,7 @@ function TimeForm({
       end: value(data, 'end'),
       breakMinutes: Number(value(data, 'breakMinutes') || 0),
       note: optional(data, 'note') ?? null,
+      documentItemId: optional(data, 'documentItemId'),
     }
     const project = projects.find((p) => p.id === body.projectId)
     const names = new Map([
@@ -340,6 +353,7 @@ function TimeForm({
         breakMinutes: body.breakMinutes,
         minutes: h2 * 60 + m2 - (h1 * 60 + m1) - body.breakMinutes,
         note: body.note,
+        position: positions.find((p) => p.id === body.documentItemId) ?? null,
         approvedAt: null,
         reversesEntryId: null,
         reversed: false,
@@ -441,6 +455,17 @@ function TimeForm({
             error={form.fieldErrors.breakMinutes}
           />
         </div>
+        {positions.length ? (
+          <SelectField
+            label={t('time.position')}
+            name="documentItemId"
+            options={[
+              { value: '', label: t('time.noPosition') },
+              ...positions.map((p) => ({ value: p.id, label: positionLabel(p) })),
+            ]}
+            error={form.fieldErrors.documentItemId}
+          />
+        ) : null}
         <Field label={t('time.note')} name="note" error={form.fieldErrors.note} />
         {team.length ? (
           <fieldset className="time-people">

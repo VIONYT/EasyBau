@@ -37,9 +37,11 @@ Ein Projekt hat sechs Bereiche:
 
 Mit dem Recht, Preise zu sehen, steht unter den Kennzahlen die **Nachkalkulation**: je Kostenart (Lohn, Material, Geräte, Fremdleistung, Sonstiges) das **Soll** aus der Kalkulation – Auftragsbestätigung und beauftragte Nachträge, ohne Auftrag das letzte Angebot – gegen das **Ist**:
 
-- **Lohn:** freigegebene Zeiten × Kostensatz der Lohngruppe der Person (unter **Benutzer** je Person wählbar, sonst die erste aktive Lohngruppe). Noch nicht freigegebene Zeiten zählen nicht und werden genannt.
+- **Lohn:** freigegebene Zeiten × Kostensatz der Lohngruppe der Person (unter **Benutzer** je Person wählbar, sonst die erste aktive Lohngruppe). Der Kostensatz wird bei der **Freigabe** festgehalten: Ändert sich später die Lohngruppe oder ihr Satz, bleiben die Kosten freigegebener Zeiten gleich. Noch nicht freigegebene Zeiten zählen nicht und werden genannt.
 - **Eingangsrechnungen:** bestätigte Kostenzuweisungen auf das Projekt.
-- **Erfasste Kosten:** Kosten ohne Eingangsrechnung (eigene Maschinen, Barbelege, Entsorgung) – mit dem Recht, Projekte zu bearbeiten, unter **Kosten erfassen**; Gutschriften mit Minus.
+- **Erfasste Kosten:** Kosten ohne Eingangsrechnung (eigene Maschinen, Barbelege, Entsorgung) – mit dem Recht, Projekte zu bearbeiten, unter **Kosten erfassen**; Gutschriften mit Minus. **Bearbeiten** ändert Datum, Art, Beschreibung und Betrag.
+
+**Je Position:** Ist der Auftrag fertiggestellt, lassen sich Zeiten beim Erfassen einer Position des Auftrags (oder eines beauftragten Nachtrags) zuordnen. Die Tabelle **Je Position** zeigt für diese Positionen Stunden und Lohn im Ist gegen das Soll aus der Kalkulation; darunter steht, wie viele freigegebene Stunden keiner Position zugeordnet sind.
 
 Positionen ohne Kalkulation gehen mit ihrem Verkaufspreis ins Soll und stehen in einer eigenen Zeile. Der **Deckungsbeitrag** ist im Soll Auftragssumme minus Soll-Kosten, im Ist abgerechnet minus Ist-Kosten (alles netto).
 

@@ -62,11 +62,13 @@ async function loadPostCalculation(
   ).flat()
   // Approved times (a reversal counts negatively) rated with the person's Lohngruppe, otherwise
   // the first active one.
-  const times = await tx<{ minutes: number; rate: string | null }[]>`
+  // The rate frozen at approval (0060); entries approved before that with today's rate.
+  const times = await tx<{ minutes: number; rate: string | null; itemId: string | null }[]>`
     select case when t.reverses_entry_id is null then t.minutes else -t.minutes end as minutes,
-           coalesce(w.cost_per_hour_cents,
+           coalesce(t.cost_per_hour_cents, w.cost_per_hour_cents,
                     (select cost_per_hour_cents from wage_group where is_active
-                     order by sort, name limit 1))::text as rate
+                     order by sort, name limit 1))::text as rate,
+           t.document_item_id as "itemId"
     from time_entry t
     left join membership m on m.user_id = t.user_id
     left join wage_group w on w.id = m.wage_group_id
@@ -90,6 +92,7 @@ async function loadPostCalculation(
     times: times.map((t) => ({
       minutes: t.minutes,
       costPerHourCents: t.rate === null ? null : BigInt(t.rate),
+      itemId: t.itemId,
     })),
     costs: [
       ...incoming.map((c) => ({
@@ -108,6 +111,14 @@ async function loadPostCalculation(
     billedNetCents: BigInt(figures.billedNetCents),
   })
   const n = Number
+  const ids = result.positions.map((p) => p.id)
+  const labels = new Map(
+    (ids.length
+      ? await tx<{ id: string; oz: string | null; shortText: string }[]>`
+          select id, oz, short_text as "shortText" from document_item where id in ${tx(ids)}`
+      : []
+    ).map((l) => [l.id, l]),
+  )
   return {
     basis,
     rows: result.rows.map((r) => ({
@@ -133,6 +144,17 @@ async function loadPostCalculation(
       result.plannedContributionCents === null ? null : n(result.plannedContributionCents),
     actualContributionCents: n(result.actualContributionCents),
     costs,
+    positions: result.positions.map((p) => ({
+      id: p.id,
+      oz: labels.get(p.id)?.oz ?? null,
+      shortText: labels.get(p.id)?.shortText ?? '',
+      planned: p.planned,
+      plannedHours: p.plannedHours,
+      actualHours: p.actualHours,
+      plannedLaborCents: n(p.plannedLaborCents),
+      actualLaborCents: n(p.actualLaborCents),
+    })),
+    unassignedHours: result.unassignedHours,
   }
 }
 

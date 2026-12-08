@@ -26,7 +26,7 @@ const CACHEABLE = [
   /^\/api\/v1\/report-templates$/,
   /^\/api\/v1\/projects(\?.*)?$/,
   /^\/api\/v1\/projects\/[0-9a-f-]{36}$/,
-  /^\/api\/v1\/projects\/[0-9a-f-]{36}\/(measurement-sheets|measurable-items|reports|folders)(\?.*)?$/,
+  /^\/api\/v1\/projects\/[0-9a-f-]{36}\/(measurement-sheets|measurable-items|reports|folders|time-positions)(\?.*)?$/,
   /^\/api\/v1\/measurement-sheets\/[0-9a-f-]{36}$/,
   /^\/api\/v1\/reports\/[0-9a-f-]{36}$/,
   // Zeiterfassung offline (hours, no amounts) with the team and the Plantafel of the day.

@@ -13,6 +13,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
   let worker: Client
   let workerId: string
   let projectId: string
+  let quoteWallId: string
+  let ownWageGroupId: string
 
   beforeAll(async () => {
     h = await createHarness({ requireAdminMfa: false })
@@ -69,7 +71,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
       costPerHourCents: 3000,
       markupPercent: '0',
     })
-    const assigned = await office.patch(`/api/v1/users/${workerId}`, { wageGroupId: own.json().id })
+    ownWageGroupId = own.json().id
+    const assigned = await office.patch(`/api/v1/users/${workerId}`, {
+      wageGroupId: ownWageGroupId,
+    })
     expect(assigned.statusCode, assigned.body).toBe(204)
   })
   afterAll(async () => {
@@ -95,6 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
       })
     ).json() as DocumentDetail
     const wall = doc.items.find((i) => i.shortText === 'Wände streichen')
+    quoteWallId = wall?.id as string
     const calc = await office.post(`/api/v1/documents/${quote.id}/items/${wall?.id}/calculation`, {
       lines: [
         {
@@ -183,6 +189,60 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
       actualContributionCents: -13_500,
     })
     expect(body.costs).toHaveLength(1)
+  })
+
+  it('freezes the rate at approval and compares hours per position', async () => {
+    const positions = await worker.get(`/api/v1/projects/${projectId}/time-positions`)
+    expect(positions.statusCode).toBe(200)
+    const list = positions.json() as { id: string; shortText: string }[]
+    expect(list.map((p) => p.shortText)).toEqual(['Wände streichen', 'Baustelleneinrichtung'])
+    const wallId = list[0]?.id
+    const time = (start: string, end: string, documentItemId?: string) =>
+      worker.post('/api/v1/time-entries', {
+        projectId,
+        workDate: '2026-12-08',
+        start,
+        end,
+        breakMinutes: 0,
+        documentItemId,
+      })
+    // A position of the quote is not one of the contract.
+    expect((await time('06:00', '07:00', quoteWallId)).statusCode).toBe(400)
+    const entry = (await time('07:00', '09:00', wallId)).json()[0]
+    expect(entry.position).toMatchObject({ id: wallId, shortText: 'Wände streichen' })
+    await office.post('/api/v1/time-entries/approve', { ids: [entry.id] })
+
+    // The person moves to the 40 € group: approved times keep 30 €/h.
+    const groups = (await office.get('/api/v1/settings/wage-groups')).json() as {
+      id: string
+      name: string
+    }[]
+    const geselle = groups.find((g) => g.name === 'A Geselle')?.id
+    expect(
+      (await office.patch(`/api/v1/users/${workerId}`, { wageGroupId: geselle })).statusCode,
+    ).toBe(204)
+    let body = (await result()).body
+    expect(body.timesCents).toBe(15_000) // 5 h × 30 €
+    expect(body.unassignedHours).toBe('3.00')
+    expect(body.positions).toEqual([
+      {
+        id: wallId,
+        oz: expect.any(String),
+        shortText: 'Wände streichen',
+        planned: true,
+        plannedHours: '10.00',
+        actualHours: '2.00',
+        plannedLaborCents: 40_000,
+        actualLaborCents: 6_000,
+      },
+    ])
+
+    // The reversal mirrors position and rate.
+    expect((await office.post(`/api/v1/time-entries/${entry.id}/reverse`)).statusCode).toBe(201)
+    body = (await result()).body
+    expect(body.positions[0]).toMatchObject({ actualHours: '0.00', actualLaborCents: 0 })
+    expect(body.timesCents).toBe(9_000)
+    await office.patch(`/api/v1/users/${workerId}`, { wageGroupId: ownWageGroupId })
   })
 
   it('changes and deletes manual costs, hidden without price.view', async () => {

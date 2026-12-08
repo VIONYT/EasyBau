@@ -17,6 +17,8 @@ export const timeEntryRequest = z
     end: clock,
     breakMinutes: z.coerce.number().int().min(0).max(720).default(0),
     note: optionalText(500),
+    /** Contract position worked on (Nachkalkulation je Position), optional. */
+    documentItemId: id.optional(),
   })
   .refine((v) => v.end > v.start, {
     path: ['end'],
@@ -41,6 +43,13 @@ export const timeApproveRequest = z.object({ ids: z.array(id).min(1).max(500) })
 
 export type WorkingTimeHintKey = 'over_10_hours' | 'break_30' | 'break_45'
 
+/** A position of the contract (AB + beauftragte Nachträge) times can be assigned to. */
+export interface TimePosition {
+  id: string
+  oz: string | null
+  shortText: string
+}
+
 export interface TimeEntryDto {
   id: string
   user: { id: string; displayName: string }
@@ -52,6 +61,8 @@ export interface TimeEntryDto {
   /** Worked minutes; a reversal counts negatively in sums. */
   minutes: number
   note: string | null
+  /** Contract position worked on, if assigned. */
+  position: TimePosition | null
   approvedAt: string | null
   /** This entry is a reversal (Gegenbuchung) of another one. */
   reversesEntryId: string | null

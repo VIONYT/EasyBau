@@ -9,6 +9,8 @@ import { Decimal, toCents } from './decimal.js'
  */
 
 export interface PlannedPosition {
+  /** Position id: times can be assigned to it (Ist per position). */
+  id?: string
   /** Cost of the whole position per kind (calculateItem().byKind); null without Kalkulation. */
   byKind: Record<CostKind, { costCents: string }> | null
   /** VK of the position: the Soll of a position without Kalkulation. */
@@ -22,6 +24,19 @@ export interface ApprovedTime {
   minutes: number
   /** Kostensatz of the person's Lohngruppe; null = no Lohngruppe (hours unrated). */
   costPerHourCents: bigint | null
+  /** Contract position the time was worked on, if assigned. */
+  itemId?: string | null
+}
+
+/** Soll vs Ist of a position that has times assigned. */
+export interface PositionCalculation {
+  id: string
+  /** False: the position is not among the Soll positions (e.g. a change order no longer counted). */
+  planned: boolean
+  plannedHours: string
+  actualHours: string
+  plannedLaborCents: bigint
+  actualLaborCents: bigint
 }
 
 export interface RecordedCost {
@@ -68,6 +83,10 @@ export interface PostCalculation {
   plannedContributionCents: bigint | null
   /** Abgerechnet netto − Ist-Kosten. */
   actualContributionCents: bigint
+  /** Positions with assigned times, in the order of the Soll positions. */
+  positions: PositionCalculation[]
+  /** Approved hours without a position. */
+  unassignedHours: string
 }
 
 const hours = (minutes: number) => new Decimal(minutes).div(60).toFixed(2)
@@ -107,6 +126,35 @@ export function postCalculation(input: PostCalculationInput): PostCalculation {
     else labor = labor.plus(new Decimal(time.minutes).mul(time.costPerHourCents.toString()).div(60))
   }
   const timesCents = toCents(labor)
+
+  const byItem = new Map<string, { minutes: number; labor: Decimal }>()
+  for (const time of input.times) {
+    if (!time.itemId) continue
+    const item = byItem.get(time.itemId) ?? { minutes: 0, labor: new Decimal(0) }
+    item.minutes += time.minutes
+    if (time.costPerHourCents !== null)
+      item.labor = item.labor.plus(
+        new Decimal(time.minutes).mul(time.costPerHourCents.toString()).div(60),
+      )
+    byItem.set(time.itemId, item)
+  }
+  const plannedById = new Map(input.planned.filter((p) => p.id).map((p) => [p.id as string, p]))
+  const order = [...plannedById.keys(), ...byItem.keys()]
+  const positions = [...new Set(order)]
+    .filter((id) => byItem.has(id))
+    .map((id) => {
+      const position = plannedById.get(id)
+      const item = byItem.get(id) as { minutes: number; labor: Decimal }
+      return {
+        id,
+        planned: position !== undefined,
+        plannedHours: new Decimal(position?.laborHours ?? 0).toFixed(2),
+        actualHours: hours(item.minutes),
+        plannedLaborCents: toCents(new Decimal(position?.byKind?.labor.costCents ?? 0)),
+        actualLaborCents: toCents(item.labor),
+      }
+    })
+  const assigned = [...byItem.values()].reduce((sum, i) => sum + i.minutes, 0)
   actual.labor += timesCents
 
   const rows = COST_KINDS.map((kind) => {
@@ -135,5 +183,7 @@ export function postCalculation(input: PostCalculationInput): PostCalculation {
     plannedContributionCents:
       input.plannedRevenueCents === null ? null : input.plannedRevenueCents - plannedTotalCents,
     actualContributionCents: input.billedNetCents - actualTotalCents,
+    positions,
+    unassignedHours: hours(minutes - assigned),
   }
 }

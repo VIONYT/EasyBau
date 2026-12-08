@@ -51,4 +51,18 @@ export interface PostCalculationDto {
   plannedContributionCents: number | null
   actualContributionCents: number
   costs: ProjectCostDto[]
+  /** Positions with assigned times: Soll vs Ist hours and labor. */
+  positions: {
+    id: string
+    oz: string | null
+    shortText: string
+    /** False: no longer among the Soll positions. */
+    planned: boolean
+    plannedHours: string
+    actualHours: string
+    plannedLaborCents: number
+    actualLaborCents: number
+  }[]
+  /** Approved hours without a position. */
+  unassignedHours: string
 }

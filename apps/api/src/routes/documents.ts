@@ -553,6 +553,7 @@ export async function plannedPositions(
       const lines = costs.get(row.id)
       const calc = lines?.length ? (priceOf(row, lines) as ReturnType<typeof calculateItem>) : null
       return {
+        id: row.id,
         byKind: calc?.byKind ?? null,
         totalCents: BigInt(row.totalCents ?? 0),
         laborHours: calc?.laborHours ?? '0',

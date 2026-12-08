@@ -1,5 +1,5 @@
 import type { PostCalculationDto, ProjectCostDto, ProjectCostRequest } from '@easybau/schemas'
-import { Button, DataTable, MoneyField } from '@easybau/ui'
+import { Button, DataTable, formatEuroInput, MoneyField } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
 import { formatCents, formatDateTime, formatInputNumber, parseEuro } from '../format'
@@ -26,6 +26,7 @@ export function PostCalculationPanel({
   const id = useId()
   const [data, setData] = useState<PostCalculationDto | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const reload = useCallback(() => {
     api<PostCalculationDto>('GET', `/api/v1/projects/${projectId}/post-calculation`)
       .then(setData)
@@ -116,36 +117,97 @@ export function PostCalculationPanel({
         </p>
       ) : null}
 
+      {data.positions.length ? (
+        <>
+          <h3>{t('pc.positions')}</h3>
+          <DataTable
+            caption={t('pc.positions')}
+            rowKey={(p) => p.id}
+            rows={data.positions}
+            columns={[
+              {
+                key: 'position',
+                header: t('pc.position'),
+                rowHeader: true,
+                cell: (p) =>
+                  `${[p.oz, p.shortText].filter(Boolean).join(' ')}${p.planned ? '' : ` (${t('pc.notPlanned')})`}`,
+              },
+              {
+                key: 'hours',
+                header: t('pc.hoursShort'),
+                numeric: true,
+                cell: (p) =>
+                  `${formatInputNumber(p.actualHours)} / ${formatInputNumber(p.plannedHours)}`,
+              },
+              {
+                key: 'labor',
+                header: t('pc.laborShort'),
+                numeric: true,
+                cell: (p) => `${money(p.actualLaborCents)} / ${money(p.plannedLaborCents)}`,
+              },
+            ]}
+          />
+          <p className="hint">
+            {tf('pc.positionsHint', { hours: formatInputNumber(data.unassignedHours) })}
+          </p>
+        </>
+      ) : null}
+
       <h3>{t('pc.costs')}</h3>
       <p className="hint">{t('pc.costsHint')}</p>
       {error ? <FormError>{error}</FormError> : null}
       {data.costs.length ? (
         <ul className="list">
-          {data.costs.map((c) => (
-            <li key={c.id} className="list-row">
-              <span>
-                <strong>{c.description}</strong>
-                <br />
-                <span className="muted">
-                  {`${formatDateTime(c.costDate, 'date')} · ${t(`in.cost.${c.costType}` as TextKey)} · ${c.createdBy}`}
+          {data.costs.map((c) =>
+            editing === c.id ? (
+              <li key={c.id}>
+                <CostForm
+                  projectId={projectId}
+                  cost={c}
+                  onSaved={() => {
+                    setEditing(null)
+                    reload()
+                  }}
+                  onCancel={() => setEditing(null)}
+                  onError={setError}
+                />
+              </li>
+            ) : (
+              <li key={c.id} className="list-row">
+                <span>
+                  <strong>{c.description}</strong>
+                  <br />
+                  <span className="muted">
+                    {`${formatDateTime(c.costDate, 'date')} · ${t(`in.cost.${c.costType}` as TextKey)} · ${c.createdBy}`}
+                  </span>
                 </span>
-              </span>
-              <span className="actions">
-                <span className="amount">{formatCents(c.netCents)}</span>
-                {canWrite ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    width="natural"
-                    danger
-                    onClick={() => remove(c)}
-                  >
-                    {t('common.delete')}
-                  </Button>
-                ) : null}
-              </span>
-            </li>
-          ))}
+                <span className="actions">
+                  <span className="amount">{formatCents(c.netCents)}</span>
+                  {canWrite ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      width="natural"
+                      onClick={() => setEditing(c.id)}
+                    >
+                      {t('common.edit')}
+                    </Button>
+                  ) : null}
+                  {canWrite ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      width="natural"
+                      danger
+                      onClick={() => remove(c)}
+                    >
+                      {t('common.delete')}
+                    </Button>
+                  ) : null}
+                </span>
+              </li>
+            ),
+          )}
         </ul>
       ) : (
         <p className="muted">{t('pc.noCosts')}</p>
@@ -155,20 +217,27 @@ export function PostCalculationPanel({
   )
 }
 
+/** New costs, or with `cost` change existing ones. */
 function CostForm({
   projectId,
+  cost,
   onSaved,
+  onCancel,
   onError,
 }: {
   projectId: string
+  cost?: ProjectCostDto
   onSaved: () => void
+  onCancel?: () => void
   onError: (message: string | null) => void
 }) {
   const id = useId()
-  const [costDate, setCostDate] = useState(today)
-  const [costType, setCostType] = useState<ProjectCostRequest['costType']>('equipment')
-  const [description, setDescription] = useState('')
-  const [amount, setAmount] = useState('')
+  const [costDate, setCostDate] = useState(cost?.costDate ?? today)
+  const [costType, setCostType] = useState<ProjectCostRequest['costType']>(
+    cost?.costType ?? 'equipment',
+  )
+  const [description, setDescription] = useState(cost?.description ?? '')
+  const [amount, setAmount] = useState(cost ? formatEuroInput(cost.netCents) : '')
   const [busy, setBusy] = useState(false)
   const cents = parseEuro(amount)
   const valid = cents !== null && Number.isFinite(cents) && cents !== 0 && description.trim() !== ''
@@ -182,12 +251,14 @@ function CostForm({
         setBusy(true)
         onError(null)
         try {
-          await api('POST', `/api/v1/projects/${projectId}/costs`, {
+          const body = {
             costDate,
             costType,
             description: description.trim(),
             netCents: cents as number,
-          } satisfies ProjectCostRequest)
+          } satisfies ProjectCostRequest
+          if (cost) await api('PATCH', `/api/v1/project-costs/${cost.id}`, body)
+          else await api('POST', `/api/v1/projects/${projectId}/costs`, body)
           setDescription('')
           setAmount('')
           onSaved()
@@ -242,9 +313,16 @@ function CostForm({
           invalid={Number.isNaN(cents)}
         />
       </div>
-      <Button type="submit" width="natural" disabled={!valid || busy}>
-        {t('pc.add')}
-      </Button>
+      <div className="actions">
+        <Button type="submit" width="natural" disabled={!valid || busy}>
+          {cost ? t('common.save') : t('pc.add')}
+        </Button>
+        {onCancel ? (
+          <Button type="button" variant="ghost" width="natural" onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+        ) : null}
+      </div>
     </form>
   )
 }

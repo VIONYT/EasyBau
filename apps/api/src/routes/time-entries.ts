@@ -4,6 +4,7 @@ import { csv, germanDate } from '@easybau/exports'
 import {
   type TimeEntryDto,
   type TimeEntryList,
+  type TimePosition,
   timeApproveRequest,
   timeEntryQuery,
   timeEntryRequest,
@@ -20,6 +21,7 @@ import {
 } from '../context.js'
 import { forbidden, HttpError, notFound, parse } from '../http.js'
 import { contentDisposition } from './pdf.js'
+import { plannedDocuments } from './project-figures.js'
 
 /**
  * Zeiterfassung (Phase 2, Entscheidung Nutzer): times are recorded afterwards (no clock), by the
@@ -54,6 +56,8 @@ const COLUMNS = (tx: Tx) => tx`
   to_char(e.end_time, 'HH24:MI') as "end", e.break_minutes as "breakMinutes", e.minutes, e.note,
   to_char(e.approved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "approvedAt",
   e.reverses_entry_id as "reversesEntryId",
+  (select json_build_object('id', i.id, 'oz', i.oz, 'shortText', i.short_text)
+   from document_item i where i.id = e.document_item_id) as position,
   exists (select 1 from time_entry r where r.reverses_entry_id = e.id) as reversed,
   e.created_by as "createdBy"`
 
@@ -100,6 +104,27 @@ async function listEntries(
   }
 }
 
+/**
+ * Positions times can be assigned to: those of a finalized contract (AB + beauftragte Nachträge),
+ * the same positions the Nachkalkulation counts as Soll. Without a finalized AB: none (items of a
+ * draft or a quote would not be the ones billed later).
+ */
+export async function timePositions(tx: Tx, projectId: string): Promise<TimePosition[]> {
+  const { docs, basis } = await plannedDocuments(tx, projectId)
+  if (basis?.kind !== 'contract') return []
+  const positions: TimePosition[] = []
+  for (const doc of docs) {
+    const rows = await tx<(TimePosition & { sort: number })[]>`
+      select i.id, i.oz, i.short_text as "shortText"
+      from document_item i join document d on d.id = i.document_id
+      where i.document_id = ${doc.id} and d.status <> 'draft'
+        and i.position_type in ('item', 'lump_sum')
+      order by i.sort, i.id`
+    positions.push(...rows.filter((r) => !doc.onlyItems || doc.onlyItems.has(r.id)))
+  }
+  return positions
+}
+
 /** May the person record times for `userId` on this project? */
 async function checkTarget(tx: Tx, auth: AuthContext, userId: string, projectId: string) {
   const [member] = await tx<{ name: string; inProject: boolean; meInProject: boolean }[]>`
@@ -131,6 +156,16 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
     return inTenant(services, auth, (tx) => listEntries(tx, auth, query))
   })
 
+  app.get('/api/v1/projects/:id/time-positions', async (request): Promise<TimePosition[]> => {
+    const auth = requireAuth(request)
+    if (!canTime(auth)) throw forbidden()
+    const { id } = parse(idParam, request.params)
+    return inTenant(services, auth, async (tx) => {
+      await requireVisibleProject(tx, auth, id)
+      return timePositions(tx, id)
+    })
+  })
+
   app.post('/api/v1/time-entries', async (request, reply) => {
     const auth = requireAuth(request)
     if (!canTime(auth)) throw forbidden()
@@ -147,6 +182,13 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
         }
       }
       await requireVisibleProject(tx, auth, input.projectId)
+      if (
+        input.documentItemId &&
+        !(await timePositions(tx, input.projectId)).some((p) => p.id === input.documentItemId)
+      )
+        throw new HttpError(400, 'Diese Position gehört nicht zum Auftrag des Projekts.', {
+          documentItemId: 'Unbekannt',
+        })
       const ids: string[] = []
       for (const userId of userIds) {
         const name = await checkTarget(tx, auth, userId, input.projectId)
@@ -171,10 +213,11 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
           })
         const [row] = await tx<{ id: string }[]>`
           insert into time_entry (id, tenant_id, user_id, project_id, work_date, start_time, end_time,
-                                  break_minutes, note, created_by)
+                                  break_minutes, note, document_item_id, created_by)
           values (coalesce(${input.id ?? null}::uuid, uuid_v7()), current_tenant_id(), ${userId},
                   ${input.projectId}, ${input.workDate}, ${input.start}, ${input.end},
-                  ${input.breakMinutes}, ${input.note ?? null}, ${auth.userId})
+                  ${input.breakMinutes}, ${input.note ?? null}, ${input.documentItemId ?? null},
+                  ${auth.userId})
           returning id`
         ids.push(row?.id as string)
       }
@@ -212,8 +255,13 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
     const auth = requirePermission(request, 'time.others')
     const { ids } = parse(timeApproveRequest, request.body)
     return inTenant(services, auth, async (tx) => {
+      // The Kostensatz is frozen now: the person's Lohngruppe, otherwise the first active one.
       const updated = await tx`
-        update time_entry set approved_at = now(), approved_by = ${auth.userId}
+        update time_entry t set approved_at = now(), approved_by = ${auth.userId},
+          cost_per_hour_cents = coalesce(
+            (select w.cost_per_hour_cents from membership m join wage_group w on w.id = m.wage_group_id
+             where m.user_id = t.user_id),
+            (select cost_per_hour_cents from wage_group where is_active order by sort, name limit 1))
         where id in ${tx(ids)} and approved_at is null`
       return { approved: updated.count }
     })
@@ -234,9 +282,10 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
         throw new HttpError(409, 'Dieser Eintrag ist schon gegengebucht.')
       const [reversal] = await tx<{ id: string }[]>`
         insert into time_entry (tenant_id, user_id, project_id, work_date, start_time, end_time,
-                                break_minutes, note, reverses_entry_id, approved_at, approved_by, created_by)
+                                break_minutes, note, document_item_id, cost_per_hour_cents,
+                                reverses_entry_id, approved_at, approved_by, created_by)
         select tenant_id, user_id, project_id, work_date, start_time, end_time, break_minutes,
-               note, id, now(), ${auth.userId}, ${auth.userId}
+               note, document_item_id, cost_per_hour_cents, id, now(), ${auth.userId}, ${auth.userId}
         from time_entry where id = ${id}
         returning id`
       return tx<Row[]>`
@@ -254,11 +303,23 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
     const { items } = await inTenant(services, auth, (tx) => listEntries(tx, auth, query))
     const hours = (minutes: number) => (minutes / 60).toFixed(2).replace('.', ',')
     const body = csv(
-      ['Datum', 'Person', 'Projekt', 'Beginn', 'Ende', 'Pause (min)', 'Stunden', 'Status', 'Notiz'],
+      [
+        'Datum',
+        'Person',
+        'Projekt',
+        'Position',
+        'Beginn',
+        'Ende',
+        'Pause (min)',
+        'Stunden',
+        'Status',
+        'Notiz',
+      ],
       items.map((e) => [
         germanDate(e.workDate),
         e.user.displayName,
         [e.project.number, e.project.name].filter(Boolean).join(' '),
+        e.position ? [e.position.oz, e.position.shortText].filter(Boolean).join(' ') : '',
         e.start,
         e.end,
         e.breakMinutes,

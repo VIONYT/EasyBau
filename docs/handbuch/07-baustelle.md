@@ -68,7 +68,7 @@ Auf Android-Geräten mit Chrome oder Edge werden wartende Änderungen auch dann 
 
 ## Zeiten erfassen
 
-Unter **Zeiten** tragen Sie Arbeitszeiten nach: Tag, Projekt, von–bis und Pause (eine Stempeluhr gibt es nicht).
+Unter **Zeiten** tragen Sie Arbeitszeiten nach: Tag, Projekt, von–bis und Pause (eine Stempeluhr gibt es nicht). Hat das Projekt einen fertiggestellten Auftrag, können Sie die Zeit zusätzlich einer **Position** zuordnen (freiwillig, für die Nachkalkulation je Position).
 
 - **Für wen:** jede Person für sich. Die Teamleitung kann für Mitarbeitende ihrer eigenen Projekte mittragen (Kolonne: mehrere Personen ankreuzen), das Büro für alle.
 - **Überschneidungen** einer Person (zwei Baustellen zur selben Zeit) lehnt EasyBau ab. Über Mitternacht bitte zwei Einträge.
