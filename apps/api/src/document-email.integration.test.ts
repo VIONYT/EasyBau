@@ -349,6 +349,57 @@ describe.skipIf(!process.env.DATABASE_URL)('Dokumente per E-Mail (integration)',
     await h.sql`select finish_email_message(${claimed?.id as string}, true, null)`
   })
 
+  it('sends HTML with the company signature and the letterhead logo, unless switched off', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const logo = (await admin.upload('/api/v1/settings/letterhead/logo', png)).json().assetId
+    const { layout } = (await admin.get('/api/v1/settings/letterhead')).json()
+    await admin.put('/api/v1/settings/letterhead', {
+      ...layout,
+      logo: { assetId: logo, x: 20, y: 10, width: 40 },
+    })
+    const send = async (text: string) => {
+      const res = await admin.post(`/api/v1/documents/${invoice.id}/email`, {
+        to: 'kunde@example.test',
+        subject: 'Signatur',
+        text,
+      })
+      expect(res.statusCode, res.body).toBe(202)
+      const [message] = await h.adminSql<
+        { id: string; text: string; html: string | null; history: string[] }[]
+      >`select id, body_text as text, body_html as html from email_message
+        where subject = 'Signatur' order by created_at desc limit 1`
+      return { message, history: (res.json() as DocumentEmailDraft).history[0]?.attachments }
+    }
+    const { message, history } = await send('Guten Tag <Frau Meier>,\nanbei die Rechnung.')
+    expect(message?.text).toMatch(
+      /^Guten Tag <Frau Meier>,\nanbei die Rechnung\.\n\n-- \nVersand Bau GmbH/,
+    )
+    expect(message?.html).toContain('<p>Guten Tag &lt;Frau Meier&gt;,<br>anbei die Rechnung.</p>')
+    expect(message?.html).toContain('<img src="cid:logo@easybau"')
+    expect(message?.html).toContain('<strong>Versand Bau GmbH</strong>')
+    const inline = await h.adminSql<{ filename: string; contentId: string | null }[]>`
+      select filename, content_id as "contentId" from email_attachment
+      where email_message_id = ${message?.id as string} and content_id is not null`
+    expect(inline).toEqual([{ filename: 'logo.png', contentId: 'logo@easybau' }])
+    // The logo is no attachment the user chose: not in the history.
+    expect(history).not.toContain('logo.png')
+
+    const settings = (
+      await admin.get('/api/v1/settings/email-templates')
+    ).json() as EmailTemplateSettings
+    expect(settings.htmlSignature).toBe(true)
+    await admin.put('/api/v1/settings/email-templates', {
+      bcc: settings.bcc,
+      htmlSignature: false,
+      templates: {},
+    })
+    const plain = await send('Nur Text')
+    expect(plain.message).toMatchObject({ text: 'Nur Text', html: null })
+  })
+
   it('refuses sending without SMTP', async () => {
     const plain = await createHarness({ requireAdminMfa: false })
     try {

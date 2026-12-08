@@ -1320,6 +1320,12 @@ function EmailTemplateForm() {
         value={data.bcc ?? ''}
         onChange={(v) => setData({ ...data, bcc: nullable(v) })}
       />
+      <Check
+        label={t('s.mail.htmlSignature')}
+        checked={data.htmlSignature}
+        onChange={(v) => setData({ ...data, htmlSignature: v })}
+      />
+      <p className="hint">{t('s.mail.htmlSignatureHint')}</p>
       <div className="field">
         <label htmlFor="mail-type">{t('s.mail.type')}</label>
         <select
@@ -1371,6 +1377,7 @@ function EmailTemplateForm() {
                 '/api/v1/settings/email-templates',
                 {
                   bcc: data.bcc,
+                  htmlSignature: data.htmlSignature,
                   templates,
                 },
               )

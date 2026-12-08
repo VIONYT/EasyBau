@@ -12436,6 +12436,10 @@
               "null"
             ]
           },
+          "htmlSignature": {
+            "default": true,
+            "type": "boolean"
+          },
           "templates": {
             "type": "object",
             "propertyNames": {

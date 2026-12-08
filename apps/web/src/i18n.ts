@@ -1526,6 +1526,9 @@ const de = {
   's.mail': 'E-Mail-Vorlagen',
   's.mail.hint':
     'Betreff und Text für „Per E-Mail senden“ je Dokumentart. Platzhalter werden beim Senden ersetzt; der Text bleibt im Dialog änderbar.',
+  's.mail.htmlSignature': 'Mit Signatur und Logo senden (HTML)',
+  's.mail.htmlSignatureHint':
+    'Dokumente und Mahnungen gehen zusätzlich als HTML mit Ihrem Logo aus dem Briefpapier und einer Signatur aus den Firmendaten (Anschrift, Telefon, E-Mail, Geschäftsführung, Register, USt-IdNr.). Die Signatur steht auch in der Textfassung.',
   's.mail.bcc': 'Blindkopie jeder Dokument-E-Mail an (z. B. Büro-Postfach)',
   's.mail.type': 'Dokumentart',
   's.mail.subject': 'Betreff',

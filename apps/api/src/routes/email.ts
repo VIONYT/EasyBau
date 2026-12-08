@@ -1,8 +1,15 @@
 import type { Tx } from '@easybau/db'
+import {
+  emailHtml,
+  type SignatureCompany,
+  signatureLines,
+  textWithSignature,
+} from '@easybau/domain'
 import { type EmailMessageSummary, type EmailSettings, testEmailRequest } from '@easybau/schemas'
 import type { FastifyInstance } from 'fastify'
 import { type AuthContext, inTenant, requirePermission, type Services } from '../context.js'
 import { HttpError, parse } from '../http.js'
+import { loadLetterhead } from './letterhead.js'
 
 export interface QueuedEmail {
   kind:
@@ -18,9 +25,13 @@ export interface QueuedEmail {
   to: string
   subject: string
   text: string
+  /** HTML part next to the text (with signature, see `signedMail`). */
+  html?: string | null
   /** Archived originals or company files (AGB …) sent as attachments (read by the worker). */
   attachments?: (({ artifactId: string } | { assetId: string } | { fileId: string }) & {
     filename: string
+    /** Inline image (the logo in the signature), referenced as cid:… in the HTML part. */
+    contentId?: string
   })[]
   dunningNoticeId?: string | null
   /** Dokumente per E-Mail: the document is marked as sent once the server accepted the message. */
@@ -43,20 +54,55 @@ export async function queueEmail(
   >`select email from tenant where id = current_tenant_id()`
   const [row] = await tx<{ id: string }[]>`
     insert into email_message (tenant_id, kind, to_address, reply_to, subject, body_text, created_by,
-                               dunning_notice_id, document_id, cc_addresses, bcc_addresses)
+                               dunning_notice_id, document_id, cc_addresses, bcc_addresses, body_html)
     values (${auth.tenantId}, ${mail.kind}, ${mail.to}, ${company?.email ?? null}, ${mail.subject}, ${mail.text},
             ${auth.userId}, ${mail.dunningNoticeId ?? null}, ${mail.documentId ?? null},
-            ${mail.cc ?? []}::text[], ${mail.bcc ?? []}::text[])
+            ${mail.cc ?? []}::text[], ${mail.bcc ?? []}::text[], ${mail.html ?? null})
     returning id`
   const id = (row as { id: string }).id
   for (const [position, attachment] of (mail.attachments ?? []).entries()) {
     await tx`
-      insert into email_attachment (tenant_id, email_message_id, artifact_id, asset_id, file_id, filename, position)
+      insert into email_attachment (tenant_id, email_message_id, artifact_id, asset_id, file_id, filename, position,
+                                    content_id)
       values (${auth.tenantId}, ${id}, ${'artifactId' in attachment ? attachment.artifactId : null},
               ${'assetId' in attachment ? attachment.assetId : null},
-              ${'fileId' in attachment ? attachment.fileId : null}, ${attachment.filename}, ${position})`
+              ${'fileId' in attachment ? attachment.fileId : null}, ${attachment.filename}, ${position},
+              ${attachment.contentId ?? null})`
   }
   return id
+}
+
+const LOGO_CID = 'logo@easybau'
+
+/**
+ * Text and HTML part with the company signature (Dokumente, Mahnungen): from the company data and
+ * the letterhead logo, unless switched off in Einstellungen › E-Mail-Vorlagen. The logo goes along
+ * as an inline attachment.
+ */
+export async function signedMail(
+  tx: Tx,
+  text: string,
+): Promise<{ text: string; html: string | null; logo: NonNullable<QueuedEmail['attachments']> }> {
+  const [company] = await tx<(SignatureCompany & { htmlSignature: boolean })[]>`
+    select name, street, postal_code as "postalCode", city, phone, email, website,
+           manager_name as "managerName", register_court as "registerCourt",
+           register_number as "registerNumber", vat_id as "vatId",
+           coalesce((settings -> 'email' ->> 'htmlSignature')::boolean, true) as "htmlSignature"
+    from tenant where id = current_tenant_id()`
+  if (!company?.htmlSignature) return { text, html: null, logo: [] }
+  const lines = signatureLines(company)
+  const layout = await loadLetterhead(tx)
+  const [logo] = layout.logo
+    ? await tx<{ id: string; mime: string }[]>`
+        select id, mime_type as mime from tenant_asset where id = ${layout.logo.assetId} and kind = 'logo'`
+    : []
+  return {
+    text: textWithSignature(text, lines),
+    html: emailHtml(text, lines, logo ? { contentId: LOGO_CID } : null),
+    logo: logo
+      ? [{ assetId: logo.id, filename: `logo.${logo.mime.split('/')[1]}`, contentId: LOGO_CID }]
+      : [],
+  }
 }
 
 export function registerEmailRoutes(app: FastifyInstance, services: Services) {

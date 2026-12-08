@@ -22,7 +22,7 @@ Nach der Installation fragt EasyBau einmalig nach dem **Einrichtungscode** (vom 
 | **Ablage** | Ordnervorlage für neue Projekte (z. B. Pläne, Fotos, Verträge). |
 | **DATEV** | Kontenrahmen SKR03/SKR04, Berater- und Mandantennummer, Erlös- und Aufwandskonten. |
 | **Betriebsbereiche** | Kostenstellen außerhalb von Projekten (Lager, Fahrzeuge, Büro) für Eingangsrechnungen. |
-| **E-Mail-Vorlagen** | Betreff und Text beim Versand von Dokumenten, mit Platzhaltern wie `{Nummer}` oder `{Betrag}`. |
+| **E-Mail-Vorlagen** | Betreff und Text beim Versand von Dokumenten, mit Platzhaltern wie `{Nummer}` oder `{Betrag}`. **Mit Signatur und Logo senden** (Standard an): Dokumente und Mahnungen gehen zusätzlich als HTML-E-Mail mit dem Logo aus dem Briefpapier und einer Signatur aus den Firmendaten (Anschrift, Telefon, E-Mail, Web, Geschäftsführung, Register, USt-IdNr.); die Signatur steht auch in der reinen Textfassung. |
 | **Rechnungseingang (E-Mail)** | Postfach, aus dem Eingangsrechnungen automatisch abgeholt werden (Kapitel 10). |
 | **Mahnungen** | Fristen, Gebühren, Verzugszinsen und Texte der Mahnstufen. |
 | **Betrieb** | Version, E-Mail-Test, Postausgang und der **Betriebs-Check** (Kapitel 11). |

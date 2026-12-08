@@ -11,7 +11,10 @@ export interface OutgoingMail {
   replyTo?: string
   subject: string
   text: string
-  attachments?: { filename: string; content: Buffer; contentType: string }[]
+  /** HTML part (signature with logo); the text part is always sent too. */
+  html?: string
+  /** `cid`: inline image referenced from the HTML part (the logo). */
+  attachments?: { filename: string; content: Buffer; contentType: string; cid?: string }[]
 }
 
 /** Reads an archived original: working copy in the files volume, else the WORM archive. */
@@ -48,6 +51,7 @@ interface ClaimedMessage {
   reply_to: string | null
   subject: string
   body_text: string | null
+  body_html: string | null
   cc_addresses: string[] | null
   bcc_addresses: string[] | null
 }
@@ -69,13 +73,20 @@ export async function dispatchEmails(
   let sent = 0
   for (const message of messages) {
     try {
-      const files = await sql<{ filename: string; storage_key: string; mime_type: string }[]>`
+      const files = await sql<
+        { filename: string; storage_key: string; mime_type: string; content_id: string | null }[]
+      >`
         select * from email_message_attachments(${message.id})`
       const attachments: NonNullable<OutgoingMail['attachments']> = []
       for (const file of files) {
         const content = readArtifact ? await readArtifact(file.storage_key) : null
         if (!content) throw new Error(`attachment ${file.filename} is not readable`)
-        attachments.push({ filename: file.filename, content, contentType: file.mime_type })
+        attachments.push({
+          filename: file.filename,
+          content,
+          contentType: file.mime_type,
+          ...(file.content_id ? { cid: file.content_id } : {}),
+        })
       }
       await transport.send({
         from,
@@ -85,6 +96,7 @@ export async function dispatchEmails(
         ...(message.reply_to ? { replyTo: message.reply_to } : {}),
         subject: message.subject,
         text: message.body_text ?? '',
+        ...(message.body_html ? { html: message.body_html } : {}),
         ...(attachments.length ? { attachments } : {}),
       })
       await sql`select finish_email_message(${message.id}, true, null)`

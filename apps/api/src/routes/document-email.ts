@@ -31,7 +31,7 @@ import {
   documentXmlFileName,
 } from './document-settings.js'
 import { loadDocument } from './documents.js'
-import { queueEmail } from './email.js'
+import { queueEmail, signedMail } from './email.js'
 import { storeGeneratedFile } from './files.js'
 import { archiveDocumentPdf, reportPdf, sheetPdf } from './pdf.js'
 
@@ -48,6 +48,7 @@ const ISO = (tx: Tx, column: string) =>
 
 interface StoredEmailSettings {
   bcc?: string | null
+  htmlSignature?: boolean
   templates?: Partial<Record<EmailDocumentType, EmailTemplate>>
 }
 
@@ -67,6 +68,7 @@ export async function emailTemplateSettings(tx: Tx): Promise<EmailTemplateSettin
   ) as EmailTemplateSettings['templates']
   return {
     bcc: stored.bcc ?? null,
+    htmlSignature: stored.htmlSignature ?? true,
     templates,
     defaults: DEFAULT_EMAIL_TEMPLATES,
     placeholders: [...EMAIL_PLACEHOLDERS],
@@ -131,7 +133,7 @@ async function historyOf(tx: Tx, documentId: string): Promise<DocumentEmailEntry
     select m.id, m.to_address as "to", m.cc_addresses as cc, m.bcc_addresses as bcc, m.subject, m.status,
            m.attempts, m.last_error as "lastError",
            coalesce((select array_agg(e.filename order by e.position, e.id) from email_attachment e
-                     where e.email_message_id = m.id), '{}') as attachments,
+                     where e.email_message_id = m.id and e.content_id is null), '{}') as attachments,
            ${ISO(tx, 'm.created_at')} as "createdAt", ${ISO(tx, 'm.sent_at')} as "sentAt",
            u.display_name as "createdBy"
     from email_message m left join app_user u on u.id = m.created_by
@@ -341,13 +343,15 @@ export function registerDocumentEmailRoutes(app: FastifyInstance, services: Serv
           }),
         )
       }
+      const signed = await signedMail(tx, input.text)
       await queueEmail(tx, auth, {
         kind: 'document',
         to: input.to,
         cc: input.cc,
         bcc: input.bcc,
         subject: input.subject,
-        text: input.text,
+        text: signed.text,
+        html: signed.html,
         documentId: id,
         attachments: [
           originals.pdf,
@@ -361,6 +365,7 @@ export function registerDocumentEmailRoutes(app: FastifyInstance, services: Serv
             return { fileId: file.id, filename: file.filename }
           }),
           ...stored.map((f) => ({ fileId: f.id, filename: f.filename })),
+          ...signed.logo,
         ],
       })
       return draftOf(tx, services, doc)
@@ -384,7 +389,7 @@ export function registerDocumentEmailRoutes(app: FastifyInstance, services: Serv
           return t && (t.subject !== base.subject || t.body !== base.body)
         }),
       )
-      const stored = { bcc: input.bcc, templates }
+      const stored = { bcc: input.bcc, htmlSignature: input.htmlSignature, templates }
       await tx`update tenant set settings = jsonb_set(settings, '{email}', ${tx.json(stored as never)})
                where id = current_tenant_id()`
       return emailTemplateSettings(tx)

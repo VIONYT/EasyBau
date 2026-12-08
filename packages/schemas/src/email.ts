@@ -90,12 +90,15 @@ const templateText = z.object({ subject: text(300), body: text(8000) })
 export const emailTemplatesRequest = z.object({
   /** Copy of every document e-mail, e.g. to the office (Blindkopie). */
   bcc: email.nullable(),
+  /** Dokumente und Mahnungen als HTML mit Signatur (Firmendaten, Logo); default on. */
+  htmlSignature: z.boolean().default(true),
   templates: z.partialRecord(z.enum(DOCUMENT_TYPES), templateText),
 })
 export type EmailTemplatesRequest = z.infer<typeof emailTemplatesRequest>
 
 export interface EmailTemplateSettings {
   bcc: string | null
+  htmlSignature: boolean
   /** Effective template per document type (own text or default). */
   templates: Record<
     (typeof DOCUMENT_TYPES)[number],

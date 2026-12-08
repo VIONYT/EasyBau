@@ -40,7 +40,7 @@ import { type AuthContext, inTenant, requirePermission, type Services } from '..
 import { HttpError, notFound, parse } from '../http.js'
 import { automaticAttachments, patternFileName } from './document-settings.js'
 import { loadDocument } from './documents.js'
-import { queueEmail } from './email.js'
+import { queueEmail, signedMail } from './email.js'
 import { liveIssuer } from './letterhead.js'
 import { contentDisposition, logoFor } from './pdf.js'
 import { todayIn, todayOf } from './receivable-state.js'
@@ -353,14 +353,20 @@ async function queueNoticeEmail(
     ? await tx<{ id: string; name: string }[]>`
         select id, name from tenant_asset where kind = 'attachment' and id in ${tx(fileIds)}`
     : []
+  const signed = await signedMail(
+    tx,
+    mailText(notice.level, number, notice, company?.name ?? '', mail.message),
+  )
   await queueEmail(tx, auth, {
     kind: 'dunning',
     to: mail.to,
     subject: `${DUNNING_TITLE[notice.level]} zur Rechnung ${number}${company?.name ? ` – ${company.name}` : ''}`,
-    text: mailText(notice.level, number, notice, company?.name ?? '', mail.message),
+    text: signed.text,
+    html: signed.html,
     attachments: [
       { artifactId: artifact.id, filename: await noticeFileName(tx, notice.id) },
       ...files.map((f) => ({ assetId: f.id, filename: f.name })),
+      ...signed.logo,
     ],
     dunningNoticeId: notice.id,
   })

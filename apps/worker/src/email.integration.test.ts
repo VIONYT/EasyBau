@@ -100,12 +100,17 @@ describe.skipIf(!testDatabaseUrl)('e-mail outbox dispatch (integration)', () => 
                 'application/pdf', '2032-12-31')
         returning id`
       const [message] = await tx<{ id: string }[]>`
-        insert into email_message (tenant_id, kind, to_address, subject, body_text)
-        values (${tenant.tenantId}, 'dunning', 'd@example.test', 'Mahnung', 'Anbei')
+        insert into email_message (tenant_id, kind, to_address, subject, body_text, body_html)
+        values (${tenant.tenantId}, 'dunning', 'd@example.test', 'Mahnung', 'Anbei', '<p>Anbei</p>')
         returning id`
       await tx`
         insert into email_attachment (tenant_id, email_message_id, artifact_id, filename)
         values (${tenant.tenantId}, ${message?.id as string}, ${artifact?.id as string}, 'Mahnung_R-1.pdf')`
+      // An inline image of the HTML part (in real mails the logo, a company asset).
+      await tx`
+        insert into email_attachment (tenant_id, email_message_id, artifact_id, filename, position, content_id)
+        values (${tenant.tenantId}, ${message?.id as string}, ${artifact?.id as string}, 'logo.png', 1,
+                'logo@easybau')`
       return message?.id as string
     })
     const sent: OutgoingMail[] = []
@@ -123,9 +128,19 @@ describe.skipIf(!testDatabaseUrl)('e-mail outbox dispatch (integration)', () => 
       key === 'key/mahnung' ? Buffer.from('%PDF') : null
     await dispatchEmails(db.app, transport, 'x', silent, 100, reader)
     expect(ours()).toHaveLength(1)
+    expect(ours()[0]?.html).toBe('<p>Anbei</p>')
     expect(ours()[0]?.attachments).toEqual([
       { filename: 'Mahnung_R-1.pdf', content: Buffer.from('%PDF'), contentType: 'application/pdf' },
+      {
+        filename: 'logo.png',
+        content: Buffer.from('%PDF'),
+        contentType: 'application/pdf',
+        cid: 'logo@easybau',
+      },
     ])
+    const [cleared] = await db.admin<{ html: string | null }[]>`
+      select body_html as html from email_message where id = ${messageId}`
+    expect(cleared?.html).toBeNull()
   })
 
   it('sends a document with CC/BCC and marks it as sent once the server accepted it', async () => {
