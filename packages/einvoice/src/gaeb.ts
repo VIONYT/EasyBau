@@ -70,8 +70,11 @@ function plain(element: XmlElement | null): string {
 }
 
 function descriptionOf(el: XmlElement) {
-  const complete = child(el, 'Description', 'CompleteText')
-  const short = plain(child(complete, 'OutlineText', 'OutlTxt', 'TextOutlTxt'))
+  const description = child(el, 'Description')
+  const complete = child(description, 'CompleteText')
+  // The short text sits in CompleteText or, without a long text, directly in Description.
+  const outline = child(complete, 'OutlineText') ?? child(description, 'OutlineText')
+  const short = plain(child(outline, 'OutlTxt'))
   const long = plain(child(complete, 'DetailTxt', 'Text'))
   return { short, long: long || null }
 }
@@ -130,6 +133,7 @@ export function readGaeb(xml: string): GaebLv {
       const parts = el.attrs.RNoPart ? [...prefix, el.attrs.RNoPart] : prefix
       const oz = [...parts, ...(el.attrs.RNoIndex ? [el.attrs.RNoIndex] : [])].join('.')
       if (el.name === 'BoQCtgy') {
+        if (yes(el, 'NotApplBoQ')) continue // Titel entfällt
         nodes.push({
           kind: 'title',
           oz,
@@ -137,7 +141,6 @@ export function readGaeb(xml: string): GaebLv {
           children: walk(child(el, 'BoQBody'), parts),
         })
       } else if (el.name === 'Item') {
-        if (yes(el, 'NotAppl')) continue // Position entfällt
         const { short, long } = descriptionOf(el)
         const quantity = textAt(el, 'Qty') ?? (yes(el, 'QtyTBD') ? '0' : '')
         if (!QUANTITY.test(quantity))
@@ -162,11 +165,12 @@ export function readGaeb(xml: string): GaebLv {
           shortText: (short || long?.split('\n')[0] || oz).slice(0, 500),
           longText: long ? long.slice(0, 20_000) : null,
         })
-      } else if (el.name === 'Remark') {
+      } else if (el.name === 'Remark' || el.name === 'PerfDescr') {
+        // PerfDescr = Ausführungsbeschreibung, referenced by positions; kept as text.
         const { short, long } = descriptionOf(el)
-        if (short || long) {
-          nodes.push({ kind: 'text', shortText: short.slice(0, 500) || null, longText: long })
-        }
+        const label = el.name === 'PerfDescr' ? (textAt(el, 'PerfLbl') ?? '') : ''
+        const shortText = (label || short).slice(0, 500) || null
+        if (shortText || long) nodes.push({ kind: 'text', shortText, longText: long })
       } else if (el.name === 'MarkupItem') {
         problems.push(`Zuschlagsposition ${oz} wird nicht unterstützt.`)
       }
@@ -179,7 +183,7 @@ export function readGaeb(xml: string): GaebLv {
     meta: {
       version,
       boqId: boq.attrs.ID ?? 'BoQ',
-      boqName: textAt(info, 'Name') ?? '',
+      boqName: plain(child(info, 'LblBoQ')) || (textAt(info, 'Name') ?? ''),
       projectName: textAt(root, 'PrjInfo', 'NamePrj') ?? '',
       breakdown,
     },
@@ -220,7 +224,7 @@ interface Ctgy {
 }
 
 /**
- * Writes the bid (X84, GAEB DA XML 3.3): only what phase 84 allows – no title texts and no
+ * Writes the bid (X84, GAEB DA XML 3.2/3.3 like the tender): only what phase 84 allows – no title texts and no
  * position markers (the client's software takes them from its tender), UP/IT per item, Totals
  * per title. Throws GaebError for an OZ that does not fit the mask of the tender.
  */
@@ -270,10 +274,12 @@ export function toGaebX84(bid: GaebBid): string {
     )
     .join('')
   const b = bid.bidder
+  // Answer in the version of the tender; both checked against the official XSD (3.2 2013-10, 3.3 2021-05).
+  const version = bid.meta.version === '3.2' ? '3.2' : '3.3'
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<GAEB xmlns="http://www.gaeb.de/GAEB_DA_XML/DA84/3.3">',
-    `<GAEBInfo>${tag('Version', '3.3')}${tag('VersDate', '2021-05')}${tag('Date', bid.date)}${tag('ProgSystem', bid.programName)}</GAEBInfo>`,
+    `<GAEB xmlns="http://www.gaeb.de/GAEB_DA_XML/DA84/${version}">`,
+    `<GAEBInfo>${tag('Version', version)}${tag('VersDate', version === '3.2' ? '2013-10' : '2021-05')}${tag('Date', bid.date)}${tag('ProgSystem', bid.programName)}</GAEBInfo>`,
     `<PrjInfo>${tag('NamePrj', bid.meta.projectName || bid.projectName)}</PrjInfo>`,
     `<Award>${tag('DP', '84')}<AwardInfo>${tag('Cur', 'EUR')}${tag('CurLbl', 'Euro')}</AwardInfo>`,
     `<CTR><Address>${tag('Name1', b.name)}${tag('Street', b.street)}${tag('PCode', b.postalCode)}${tag('City', b.city)}</Address></CTR>`,

@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { GaebError, readGaeb, toGaebX84 } from './gaeb.js'
 import { readXml, textAt } from './xml-read.js'
 
+const outline = (short: string) =>
+  `<OutlineText><OutlTxt><TextOutlTxt><span>${short}</span></TextOutlTxt></OutlTxt></OutlineText>`
+
+let ids = 0
 const item = (part: string, body: string, short: string, long = '') => `
-  <Item ID="I_${part}" RNoPart="${part}">${body}
-    <Description><CompleteText>
-      ${long ? `<DetailTxt><Text><p><span>${long}</span></p><p><span>Zweite Zeile</span><br/><span>dritte</span></p></Text></DetailTxt>` : ''}
-      <OutlineText><OutlTxt><TextOutlTxt><span>${short}</span></TextOutlTxt></OutlTxt></OutlineText>
-    </CompleteText></Description>
+  <Item ID="I_${++ids}" RNoPart="${part}">${body}
+    <Description>${
+      long
+        ? `<CompleteText><DetailTxt><Text><p><span>${long}</span></p><p><span>Zweite Zeile</span><br/><span>dritte</span></p></Text></DetailTxt>${outline(short)}</CompleteText>`
+        : outline(short)
+    }</Description>
   </Item>`
 
 export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
@@ -16,7 +21,7 @@ export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
   <PrjInfo><NamePrj>Schule Nord</NamePrj><LblPrj>Sanierung Schule Nord</LblPrj><Cur>EUR</Cur></PrjInfo>
   <Award><DP>83</DP><AwardInfo><Cur>EUR</Cur></AwardInfo>
     <BoQ ID="BoQ_1">
-      <BoQInfo><Name>LV Rohbau</Name>
+      <BoQInfo><Name>LV1</Name><LblBoQ>LV Rohbau</LblBoQ><OutlCompl>AllTxt</OutlCompl>
         <BoQBkdn><Type>BoQLevel</Type><Length>2</Length><Num>Yes</Num></BoQBkdn>
         <BoQBkdn><Type>BoQLevel</Type><Length>2</Length><Num>Yes</Num></BoQBkdn>
         <BoQBkdn><Type>Item</Type><Length>4</Length><Num>Yes</Num></BoQBkdn>
@@ -24,6 +29,7 @@ export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
       </BoQInfo>
       <BoQBody>
         <Remark ID="R1"><Description><CompleteText><DetailTxt><Text><p><span>Vorbemerkung &amp; Hinweise</span></p></Text></DetailTxt></CompleteText></Description></Remark>
+        <PerfDescr ID="P1"><PerfNo>1</PerfNo><PerfLbl>Beton allgemein</PerfLbl><Description><CompleteText><DetailTxt><Text><p><span>C25/30</span></p></Text></DetailTxt></CompleteText></Description></PerfDescr>
         <BoQCtgy ID="C01" RNoPart="01"><LblTx><p><span>Erdarbeiten</span></p></LblTx>
           <BoQBody>
             <BoQCtgy ID="C0101" RNoPart="01"><LblTx><span>Aushub</span></LblTx>
@@ -32,9 +38,11 @@ export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
                 ${item('0020', '<LumpSumItem>Yes</LumpSumItem><Qty>1.000</Qty><QU>psch</QU>', 'Baustelle einrichten')}
                 ${item('0030', '<Provis>WithoutTotal</Provis><Qty>10</Qty><QU>Std</QU>', 'Stundenlohn Bedarf')}
                 ${item('0040', '<ALNGroupNo>1</ALNGroupNo><ALNSerNo>1</ALNSerNo><Qty>120.5</Qty><QU>m3</QU>', 'Alternativ: Bagger')}
-                ${item('0050', '<NotAppl>Yes</NotAppl><Qty>1</Qty><QU>St</QU>', 'Entfällt')}
                 <Item ID="I_idx" RNoPart="0060" RNoIndex="A"><QtyTBD>Yes</QtyTBD><QU>m2</QU></Item>
               </Itemlist></BoQBody>
+            </BoQCtgy>
+            <BoQCtgy ID="C0102" RNoPart="02"><LblTx><span>Entfällt</span></LblTx><NotApplBoQ>Yes</NotApplBoQ>
+              <BoQBody><Itemlist>${item('0010', '<Qty>1</Qty><QU>St</QU>', 'Entfällt')}</Itemlist></BoQBody>
             </BoQCtgy>
           </BoQBody>
         </BoQCtgy>
@@ -60,8 +68,11 @@ describe('GAEB DA XML', () => {
       shortText: null,
       longText: 'Vorbemerkung & Hinweise',
     })
-    const title = lv.nodes[1]
+    expect(lv.nodes[1]).toEqual({ kind: 'text', shortText: 'Beton allgemein', longText: 'C25/30' })
+    const title = lv.nodes[2]
     expect(title).toMatchObject({ kind: 'title', oz: '01', text: 'Erdarbeiten' })
+    // A title marked NotApplBoQ is left out.
+    expect(title?.kind === 'title' && title.children).toHaveLength(1)
     const sub = title?.kind === 'title' ? title.children[0] : null
     expect(sub).toMatchObject({ kind: 'title', oz: '01.01', text: 'Aushub' })
     const items = sub?.kind === 'title' ? sub.children : []
@@ -102,7 +113,7 @@ describe('GAEB DA XML', () => {
 
   it('writes the bid (X84) with prices and title totals', () => {
     const { meta } = readGaeb(X83)
-    const xml = toGaebX84({
+    const bid = {
       meta,
       projectName: 'Projekt',
       date: '2026-12-08',
@@ -113,7 +124,8 @@ describe('GAEB DA XML', () => {
         { oz: '01.01.0030', unitPriceCents: 5000n, totalCents: 50000n, counted: false },
         { oz: '01.01.0060.A', unitPriceCents: 999n, totalCents: 0n, counted: true },
       ],
-    })
+    }
+    const xml = toGaebX84(bid)
     const root = readXml(xml)
     expect(textAt(root, 'Award', 'DP')).toBe('84')
     expect(textAt(root, 'Award', 'CTR', 'Address', 'Name1')).toBe('Bau & Co')
@@ -122,6 +134,9 @@ describe('GAEB DA XML', () => {
     expect(xml).toContain('<Item ID="I3" RNoPart="0010"><UP>12.50</UP><IT>1506.25</IT></Item>')
     expect(xml).toContain('RNoPart="0060" RNoIndex="A"><UP>9.99</UP>')
     expect(xml).not.toContain('LblTx')
+    expect(xml).toContain('DA84/3.3')
+    const v32 = toGaebX84({ ...bid, meta: { ...meta, version: '3.2' } })
+    expect(v32).toContain('<Version>3.2</Version><VersDate>2013-10</VersDate>')
     expect(xml.match(/<Total>1506.25<\/Total>/g)).toHaveLength(3)
     expect(() =>
       toGaebX84({
