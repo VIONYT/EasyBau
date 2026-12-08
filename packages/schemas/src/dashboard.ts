@@ -89,12 +89,16 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 /** Benachrichtigungen per E-Mail: the kinds a person also gets by e-mail (default none). */
 export const notificationSettingsRequest = z.object({
   email: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length),
+  /** E-mails once a day (morning) instead of immediately; unchanged when missing. */
+  digest: z.boolean().optional(),
 })
 
 export interface NotificationSettings {
   /** E-mail only works with SMTP configured. */
   emailAvailable: boolean
   email: NotificationKind[]
+  /** Chosen kinds arrive as one e-mail each morning instead of immediately. */
+  digest: boolean
 }
 
 export interface NotificationItem {

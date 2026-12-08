@@ -112,7 +112,7 @@ export interface ApiDeps {
   einvoiceValidator?: EinvoiceValidator | null
   /** WORM archive (ADR 0008); defaults to the S3 bucket from ARCHIVE_S3_* (none without it). */
   archive?: ArchiveStore | null
-  /** Fetch the companies' invoice mailboxes periodically (only the process serving the API). */
+  /** Periodic tasks of the API process: invoice mailboxes and the daily reminders. */
   pollMailboxes?: boolean
   /** Tests: replaces the IMAP connection. */
   mailboxConnector?: MailboxConnector
@@ -312,7 +312,7 @@ export function buildApi({
   registerRetentionRoutes(app, services)
   registerProjectFigureRoutes(app, services)
   registerDashboardRoutes(app, services)
-  registerNotificationRoutes(app, services)
+  registerNotificationRoutes(app, services, { remind: pollMailboxes })
   registerCatalogRoutes(app, services)
   registerSettingsRoutes(app, services)
   registerEmailRoutes(app, services)

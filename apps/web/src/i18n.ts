@@ -994,8 +994,11 @@ const de = {
   'notif.unread': 'Neu:',
   'notif.unreadShort': 'ungelesen',
   'notif.email.title': 'Per E-Mail',
+  'notif.email.when': 'Wann?',
+  'notif.email.now': 'Sofort, jede Benachrichtigung einzeln',
+  'notif.email.digest': 'Einmal täglich morgens als Zusammenfassung',
   'notif.email.hint':
-    'Diese Benachrichtigungen bekommen Sie zusätzlich per E-Mail an Ihre Anmeldeadresse. Fristen und überfällige Rechnungen entstehen, wenn Sie die App öffnen.',
+    'Diese Benachrichtigungen bekommen Sie zusätzlich per E-Mail an Ihre Anmeldeadresse. Fristen und überfällige Rechnungen werden jeden Morgen geprüft, auch ohne geöffnete App.',
   'notif.email.unavailable':
     'Der E-Mail-Versand ist nicht eingerichtet. Benachrichtigungen gibt es nur hier in der App.',
   'notif.kind.invoice_overdue': 'Rechnung überfällig',

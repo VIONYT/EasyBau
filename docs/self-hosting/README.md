@@ -117,6 +117,8 @@ Danach `https://<APP_DOMAIN>` öffnen, den Code eingeben, die Firma und das erst
 - Die Vorschau des Rechnungs-PDFs bei Eingangsrechnungen wird im Proxy (Caddy) als einzige Adresse für die Einbettung in die eigene Seite freigegeben (`X-Frame-Options: SAMEORIGIN` nur für `/api/v1/incoming-invoices/<id>/original`). Wer einen eigenen Reverse-Proxy nutzt, muss diese Ausnahme ebenfalls setzen, sonst bleibt die Vorschau leer (Öffnen im neuen Tab geht immer).
 - **Dokumente per E-Mail:** Fertiggestellte Angebote, Auftragsbestätigungen, Nachträge und festgeschriebene Rechnungen/Gutschriften lassen sich am Dokument versenden („Per E-Mail senden“). Anhang ist immer das archivierte Original (bei Rechnungen das ZUGFeRD-PDF), auf Wunsch zusätzlich die XRechnung. Betreff und Text kommen aus Einstellungen › E-Mail-Vorlagen (dort auch eine Blindkopie an das Büro-Postfach). Das Dokument wird erst auf „versendet“ gesetzt, wenn der SMTP-Server die E-Mail angenommen hat. Eine Zustellbestätigung des Empfängers gibt es nicht.
 
+- **Erinnerungen:** Jeden Morgen ab 6 Uhr (Europe/Berlin) erzeugt der Prozess, der die API bedient, Benachrichtigungen zu überfälligen Rechnungen und Fristen für alle Personen und verschickt die gewählten E-Mails bzw. die tägliche Zusammenfassung (einmal je Tag, mehrere API-Instanzen stimmen sich über eine Datenbank-Sperre ab). Wer API und Worker getrennt betreibt (`APP_ROLE`), braucht dafür mindestens einen Container mit `APP_ROLE=api` oder `all`.
+
 ### Rechnungseingang per E-Mail (optional)
 
 - Standard: aus. Freischalten mit `INCOMING_MAIL_ENABLED=true` in der `.env` (Abruf alle `INCOMING_MAIL_INTERVAL_MINUTES` Minuten, Standard 5), Stack neu starten.

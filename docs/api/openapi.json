@@ -13346,6 +13346,9 @@
                 "report_deadline"
               ]
             }
+          },
+          "digest": {
+            "type": "boolean"
           }
         },
         "required": [

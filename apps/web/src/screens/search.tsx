@@ -195,14 +195,21 @@ function EmailSettings() {
       .catch((err: ApiError) => setError(err.message))
   }, [])
   if (!settings) return <FormError>{error}</FormError>
-  const toggle = (kind: NotificationKind, on: boolean) => {
+  const save = (next: NotificationSettings) => {
     setError(null)
-    const email = on ? [...settings.email, kind] : settings.email.filter((k) => k !== kind)
-    setSettings({ ...settings, email })
-    api<NotificationSettings>('PUT', '/api/v1/notifications/settings', { email })
+    setSettings(next)
+    api<NotificationSettings>('PUT', '/api/v1/notifications/settings', {
+      email: next.email,
+      digest: next.digest,
+    })
       .then(setSettings)
       .catch((err: ApiError) => setError(err.message))
   }
+  const toggle = (kind: NotificationKind, on: boolean) =>
+    save({
+      ...settings,
+      email: on ? [...settings.email, kind] : settings.email.filter((k) => k !== kind),
+    })
   return (
     <fieldset className="panel">
       <legend>{t('notif.email.title')}</legend>
@@ -219,6 +226,25 @@ function EmailSettings() {
               {t(`notif.kind.${kind}`)}
             </label>
           ))}
+          <p className="hint">{t('notif.email.when')}</p>
+          <label className="check">
+            <input
+              type="radio"
+              name="notify-digest"
+              checked={!settings.digest}
+              onChange={() => save({ ...settings, digest: false })}
+            />
+            {t('notif.email.now')}
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="notify-digest"
+              checked={settings.digest}
+              onChange={() => save({ ...settings, digest: true })}
+            />
+            {t('notif.email.digest')}
+          </label>
         </>
       ) : (
         <p className="muted">{t('notif.email.unavailable')}</p>

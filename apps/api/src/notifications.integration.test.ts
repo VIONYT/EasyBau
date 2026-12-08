@@ -1,5 +1,8 @@
 import type { NotificationList, NotificationSettings, ReportDetail } from '@easybau/schemas'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Services } from './context.js'
+import { runDailyReminders } from './routes/notifications.js'
+import { todayIn } from './routes/receivable-state.js'
 import { Client, createHarness, type Harness } from './testing/harness.js'
 
 const UBL = (
@@ -107,6 +110,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
     expect((await office.get('/api/v1/notifications/settings')).json()).toEqual({
       emailAvailable: true,
       email: [],
+      digest: false,
     })
     expect(
       (await office.put('/api/v1/notifications/settings', { email: ['nonsense'] })).statusCode,
@@ -117,6 +121,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
     expect(saved.json() as NotificationSettings).toEqual({
       emailAvailable: true,
       email: ['incoming_invoice'],
+      digest: false,
     })
     expect((await upload('ER-2')).statusCode).toBe(201)
     const mails = await outbox()
@@ -150,5 +155,61 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
       body: 'Frist bis 09.11.2026',
       route: `/berichte/${report.id}`,
     })
+  })
+
+  it('reminds every morning without the app and sends one summary e-mail', async () => {
+    const services = {
+      sql: h.sql,
+      now: () => h.clock.now,
+      config: { APP_NAME: 'Test-ERP', SMTP_ENABLED: true, PUBLIC_URL: 'https://bau.example' },
+    } as unknown as Services
+    const saved = await office.put('/api/v1/notifications/settings', {
+      email: ['incoming_invoice', 'report_deadline'],
+      digest: true,
+    })
+    expect(saved.json()).toMatchObject({ digest: true })
+    // Changing the kinds without `digest` keeps the choice.
+    await office.put('/api/v1/notifications/settings', {
+      email: ['incoming_invoice', 'report_deadline'],
+    })
+    // Before 06:00 (Berlin) nothing runs.
+    const day = todayIn(h.clock.now + 86_400_000)
+    h.clock.now = Date.parse(`${day}T04:00:00Z`)
+    expect(await runDailyReminders(services)).toBe(0)
+    h.clock.now = Date.parse(`${day}T07:00:00Z`)
+
+    const report = (
+      await office.post(`/api/v1/projects/${projectId}/reports`, {
+        templateKey: 'concern_notice',
+        reportDate: day,
+      })
+    ).json() as ReportDetail
+    const etag = (await office.get(`/api/v1/reports/${report.id}`)).headers.etag as string
+    await office.patch(
+      `/api/v1/reports/${report.id}`,
+      { data: { deadline: { date: day } } },
+      { 'if-match': etag },
+    )
+    expect((await upload('ER-3')).statusCode).toBe(201)
+    const before = (await outbox()).length
+
+    expect(await runDailyReminders(services)).toBe(2)
+    // Created by the nightly run, not by opening the list.
+    const [deadline] = await h.adminSql<{ title: string }[]>`
+      select title from notification where kind = 'report_deadline' and ref_id = ${report.id}`
+    expect(deadline?.title).toBe('Antwortfrist: Bedenkenanzeige gemäß VOB/B § 4 Abs. 3')
+    const mails = (await outbox()).slice(before)
+    // ER-3 waited for the summary; ER-2 had already been e-mailed immediately.
+    expect(mails).toHaveLength(1)
+    expect(mails[0]).toMatchObject({
+      to: 'buero@example.test',
+      subject: 'Test-ERP: 2 neue Benachrichtigungen',
+    })
+    expect(mails[0]?.text).toContain('Eingangsrechnung Trockenbau Süd GmbH ER-3 zu prüfen')
+    expect(mails[0]?.text).toContain(`https://bau.example/berichte/${report.id}`)
+    expect(mails[0]?.text).not.toContain('ER-2')
+    // Once a day.
+    expect(await runDailyReminders(services)).toBe(0)
+    expect((await outbox()).length).toBe(before + 1)
   })
 })

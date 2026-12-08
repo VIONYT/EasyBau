@@ -8,7 +8,7 @@ import {
   type NotificationSettings,
   notificationSettingsRequest,
 } from '@easybau/schemas'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import {
   type AuthContext,
@@ -18,7 +18,7 @@ import {
   servicesOf,
 } from '../context.js'
 import { notFound, parse } from '../http.js'
-import { hitRateLimit } from '../security/sessions.js'
+import { hitRateLimit, loadTenantContext } from '../security/sessions.js'
 import { holidayDates } from './document-settings.js'
 import { queueEmail } from './email.js'
 import { todayIn } from './receivable-state.js'
@@ -65,12 +65,19 @@ export async function notify(
     from unnest(${users}::uuid[]) as u
     on conflict (tenant_id, user_id, kind, ref_id) do nothing
     returning user_id as "userId"`
+  // Only people on the daily summary wait for e-mail; for everyone else this one is handled.
+  if (inserted.length)
+    await tx`
+      update notification n set digest_at = now()
+      from membership m
+      where m.user_id = n.user_id and not m.notify_digest and n.kind = ${n.kind} and n.ref_id = ${n.refId}
+        and n.user_id = any(${inserted.map((i) => i.userId)}::uuid[]) and n.digest_at is null`
   const config = servicesOf(tx)?.config
   if (!inserted.length || !config?.SMTP_ENABLED) return
   const recipients = await tx<{ email: string }[]>`
     select u.email from membership m join app_user u on u.id = m.user_id
     where m.user_id = any(${inserted.map((i) => i.userId)}::uuid[]) and u.is_active
-      and ${n.kind} = any(m.notify_email)
+      and ${n.kind} = any(m.notify_email) and not m.notify_digest
       and (m.valid_until is null or m.valid_until >= current_date)`
   const link = config.PUBLIC_URL ? `${config.PUBLIC_URL.replace(/\/$/, '')}${n.route}` : null
   for (const { email } of recipients) {
@@ -210,13 +217,154 @@ async function list(tx: Tx, auth: AuthContext): Promise<NotificationList> {
   return { unreadCount: count?.n ?? 0, items }
 }
 
-async function emailKinds(tx: Tx, auth: AuthContext): Promise<NotificationKind[]> {
-  const [row] = await tx<{ kinds: NotificationKind[] }[]>`
-    select notify_email as kinds from membership where user_id = ${auth.userId}`
-  return row?.kinds ?? []
+async function settings(
+  services: Services,
+  tx: Tx,
+  auth: AuthContext,
+): Promise<NotificationSettings> {
+  const [row] = await tx<{ kinds: NotificationKind[]; digest: boolean }[]>`
+    select notify_email as kinds, notify_digest as digest from membership where user_id = ${auth.userId}`
+  return {
+    emailAvailable: services.config.SMTP_ENABLED,
+    email: row?.kinds ?? [],
+    digest: row?.digest ?? false,
+  }
 }
 
-export function registerNotificationRoutes(app: FastifyInstance, services: Services) {
+/** Morning run after this hour (Europe/Berlin), once a day. */
+const REMINDER_HOUR = 6
+
+/**
+ * Erinnerungen ohne geöffnete App: once a day (after 06:00) the same refresh as opening the list
+ * runs for every active member, so overdue invoices and deadlines notify (and e-mail) without the
+ * app. Then people who chose „einmal täglich“ get one e-mail with their new notifications.
+ * Runs in the API process (like the mailbox), one instance at a time. Returns the people visited.
+ */
+export async function runDailyReminders(
+  services: Services,
+  logger?: Pick<FastifyBaseLogger, 'warn'>,
+): Promise<number> {
+  const now = services.now()
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Berlin',
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(now),
+  )
+  if (hour < REMINDER_HOUR) return 0
+  const today = todayIn(now)
+  const reserved = await services.sql.reserve()
+  try {
+    const [lock] = await reserved<
+      { ok: boolean }[]
+    >`select pg_try_advisory_lock(hashtext('easybau.reminders')) as ok`
+    if (!lock?.ok) return 0
+    try {
+      const due = await hitRateLimit(services.sql, `reminders:${today}`, 1, 2 * 86_400)
+      if (!due.allowed) return 0
+      const members = await reserved<{ tenantId: string; userId: string }[]>`
+        select tenant_id as "tenantId", user_id as "userId" from reminder_members()`
+      for (const m of members) {
+        try {
+          await remindMember(services, m.tenantId, m.userId, today)
+        } catch (err) {
+          // One broken membership must not stop the others; the next day retries.
+          logger?.warn({ err, tenantId: m.tenantId }, 'daily reminder failed')
+        }
+      }
+      return members.length
+    } finally {
+      await reserved`select pg_advisory_unlock(hashtext('easybau.reminders'))`
+    }
+  } finally {
+    reserved.release()
+  }
+}
+
+async function remindMember(services: Services, tenantId: string, userId: string, today: string) {
+  const context = await loadTenantContext(services.sql, userId, tenantId)
+  if (!context) return
+  const auth: AuthContext = {
+    ...context,
+    sessionId: '',
+    userId,
+    email: '',
+    displayName: '',
+    totpEnabled: false,
+    webauthnCount: 0,
+    permissions: new Set(context.permissions),
+  }
+  await inTenant(services, auth, async (tx) => {
+    await refreshOverdue(tx, auth, today)
+    await refreshDayworkDeadlines(tx, auth, today)
+    await refreshReportDeadlines(tx, auth, today)
+    if (services.config.SMTP_ENABLED) await sendDigest(services, tx, tenantId, userId)
+  })
+}
+
+/** Sammel-E-Mail: the chosen kinds not yet mailed, from the last 7 days, in one e-mail. */
+async function sendDigest(services: Services, tx: Tx, tenantId: string, userId: string) {
+  const [member] = await tx<{ email: string }[]>`
+    select u.email from membership m join app_user u on u.id = m.user_id
+    where m.user_id = ${userId} and m.notify_digest and u.is_active`
+  if (!member) return
+  const rows = await tx<{ id: string; title: string; body: string | null; route: string }[]>`
+    update notification n set digest_at = now()
+    from membership m
+    where m.user_id = n.user_id and n.user_id = ${userId} and n.digest_at is null
+      and n.kind = any(m.notify_email) and n.created_at > now() - interval '7 days'
+    returning n.id, n.title, n.body, n.route`
+  if (!rows.length) return
+  const { config } = services
+  const base = config.PUBLIC_URL?.replace(/\/$/, '')
+  await queueEmail(
+    tx,
+    { tenantId, userId: null },
+    {
+      kind: 'notification',
+      to: member.email,
+      subject: `${config.APP_NAME}: ${rows.length === 1 ? '1 neue Benachrichtigung' : `${rows.length} neue Benachrichtigungen`}`,
+      text: [
+        ...rows.map((r) =>
+          [`• ${r.title}`, r.body ? `  ${r.body}` : null, base ? `  ${base}${r.route}` : null]
+            .filter(Boolean)
+            .join('\n'),
+        ),
+        `Diese E-Mail erhalten Sie einmal täglich, weil Sie in ${config.APP_NAME} unter „Benachrichtigungen › Per E-Mail“ die tägliche Zusammenfassung gewählt haben.`,
+      ].join('\n\n'),
+    },
+  )
+}
+
+export function registerNotificationRoutes(
+  app: FastifyInstance,
+  services: Services,
+  options: { remind?: boolean } = {},
+) {
+  if (options.remind) {
+    let timer: NodeJS.Timeout | undefined
+    let running = false
+    const tick = async () => {
+      if (running) return
+      running = true
+      try {
+        await runDailyReminders(services, app.log)
+      } catch (err) {
+        app.log.error({ err }, 'daily reminders failed')
+      } finally {
+        running = false
+      }
+    }
+    app.addHook('onReady', async () => {
+      timer = setInterval(tick, 15 * 60_000)
+      void tick()
+    })
+    app.addHook('onClose', async () => {
+      if (timer) clearInterval(timer)
+    })
+  }
+
   app.get('/api/v1/notifications', async (request): Promise<NotificationList> => {
     const auth = requirePermission(request)
     const today = todayIn(services.now())
@@ -251,10 +399,7 @@ export function registerNotificationRoutes(app: FastifyInstance, services: Servi
 
   app.get('/api/v1/notifications/settings', async (request): Promise<NotificationSettings> => {
     const auth = requirePermission(request)
-    return inTenant(services, auth, async (tx) => ({
-      emailAvailable: services.config.SMTP_ENABLED,
-      email: await emailKinds(tx, auth),
-    }))
+    return inTenant(services, auth, (tx) => settings(services, tx, auth))
   })
 
   app.put('/api/v1/notifications/settings', async (request): Promise<NotificationSettings> => {
@@ -262,9 +407,10 @@ export function registerNotificationRoutes(app: FastifyInstance, services: Servi
     const input = parse(notificationSettingsRequest, request.body)
     return inTenant(services, auth, async (tx) => {
       await tx`
-        update membership set notify_email = ${[...new Set(input.email)]}::text[]
+        update membership set notify_email = ${[...new Set(input.email)]}::text[],
+                              notify_digest = coalesce(${input.digest ?? null}::boolean, notify_digest)
         where user_id = ${auth.userId}`
-      return { emailAvailable: services.config.SMTP_ENABLED, email: await emailKinds(tx, auth) }
+      return settings(services, tx, auth)
     })
   })
 
