@@ -19,8 +19,8 @@
     "@easybau/db": "workspace:*",
     "@easybau/domain": "workspace:*",
     "@easybau/storage": "workspace:*",
-    "nodemailer": "10.6.0",
-    "pg-boss": "12.38.2",
+    "nodemailer": "10.6.2",
+    "pg-boss": "12.40.1",
     "pino": "10.4.0"
   }
 }
