@@ -159,10 +159,12 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
           'Den Entwurf bitte direkt bearbeiten; eine neue Version entsteht aus dem fertigen Angebot.',
         )
       }
-      await tx`select id from document where id = ${id} for update`
+      // Status under the lock: a decision made meanwhile must not get a new version.
+      const [locked] = await tx<{ status: string }[]>`
+        select status from document where id = ${id} for update`
       if (
         source.type === 'change_order' &&
-        ['accepted', 'partially_accepted', 'rejected'].includes(source.status)
+        ['accepted', 'partially_accepted', 'rejected'].includes(locked?.status ?? '')
       ) {
         throw new HttpError(
           409,
@@ -201,6 +203,11 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
         select ${newId}, tenant_id, contract_document_id, number, basis, reason, evidence, version + 1
         from change_order_meta where document_id = ${id}`
       await copyItems(tx, id, newId)
+      // A Mehrmengen-Nachtrag stays one in its next version; other copies drop the link.
+      await tx`
+        update document_item n set variance_of_item_id = o.variance_of_item_id
+        from document_item o
+        where n.document_id = ${newId} and n.source_item_id = o.id and o.variance_of_item_id is not null`
       await recalculate(tx, newId)
       return loadDocument(tx, auth, newId)
     })

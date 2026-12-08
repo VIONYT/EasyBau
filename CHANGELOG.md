@@ -11,6 +11,11 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 - Zahlungsplan: Eine Rate kann nicht mehr in zwei Rechnungen festgeschrieben werden; Prozent und Betrag einer abgerechneten Rate bleiben fest.
 - Zeiterfassung: Zwei gleichzeitig gespeicherte, sich überschneidende Zeiten derselben Person am selben Tag werden abgewiesen.
 - Urlaubskonto: Überschneidende Abwesenheiten zählen einen Tag nur einmal.
+- **Sicherheit (Audit run-2, Migration 0073):** Push-Abos gehören jetzt zur Sitzung des Geräts: Abmelden, Ablauf der Sitzung, Passwort-Reset oder Zurücksetzen des 2. Faktors durch einen Admin beenden auch Push auf diesem Gerät. Bestehende Push-Abos werden einmal gelöscht; die App meldet Push beim nächsten Öffnen von selbst wieder an.
+- „Heute auf der Baustelle“ zeigt nur noch Projekte, die die Person sehen darf (auch bei alten Einsätzen nach dem Entfernen aus dem Projektteam).
+- Bautagebuch: Die Vorbelegung des Personals aus der Zeiterfassung nimmt nur Zeiten, die die Person sehen darf (Teammitglieder nur die eigenen).
+- GAEB-X86: Der Abgleich großer Aufträge blockiert den Server nicht mehr sekundenlang.
+- Nachträge: Eine beauftragte zweite Version lässt sich abrechnen (vorher Fehler „nicht beauftragt“ wegen Version 1); neue Versionen eines Mehrmengen-Nachtrags bleiben Mehrmengen-Nachträge; eine neue Version entsteht nicht mehr, wenn gleichzeitig über den Nachtrag entschieden wurde.
 
 ### Neu
 - **Wetter auf der Übersicht (neue Variablen `WEATHER_ENABLED`, Standard aus, und `WEATHER_URL`):** Projekte bekommen Breiten-/Längengrad der Baustelle (von Hand oder **Aktuellen Standort übernehmen** am Handy). Ist Wetter eingeschaltet, zeigt **Heute auf der Baustelle** für diese Projekte Wetter, Temperatur, Niederschlag und starken Wind von 6 bis 18 Uhr (Daten des Deutschen Wetterdienstes über Bright Sky). Der Server sendet nur die auf ca. 1 km gerundeten Koordinaten und speichert die Antwort eine Stunde.

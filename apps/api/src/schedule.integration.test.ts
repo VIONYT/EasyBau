@@ -83,6 +83,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
     expect(seen).toHaveLength(2)
   })
 
+  it('hides a site from a person removed from the project, despite a leftover assignment', async () => {
+    const ids = async () =>
+      (await worker.get('/api/v1/dashboard/site'))
+        .json()
+        .todaysSites.map((s: { id: string }) => s.id)
+    expect((await office.patch(`/api/v1/projects/${siteA}`, { memberIds: [] })).statusCode).toBe(
+      200,
+    )
+    expect((await worker.get(`/api/v1/projects/${siteA}`)).statusCode).toBe(404)
+    // The stale assignment on A no longer shows A and does not hide B (member, running today).
+    expect(await ids()).toEqual([siteB])
+    expect(
+      (await office.patch(`/api/v1/projects/${siteA}`, { memberIds: [workerId] })).statusCode,
+    ).toBe(200)
+    expect(await ids()).toEqual([siteA])
+  })
+
   it('moves and deletes an assignment, only with project.write', async () => {
     const [first] = (
       await office.get('/api/v1/assignments?from=2026-12-07&to=2026-12-07')

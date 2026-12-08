@@ -40,10 +40,14 @@ describe.skipIf(!testDatabaseUrl)('Push-Benachrichtigungen (integration)', () =>
     ua.generateKeys()
     const auth = randomBytes(16)
     const endpoint = 'https://fcm.googleapis.com/fcm/send/geraet-1'
+    const [session] = await db.admin<[{ id: string }]>`
+      insert into user_session (user_id, token_hash, active_tenant_id, expires_at)
+      values (${tenant.userId}, ${randomBytes(32)}, ${tenant.tenantId}, now() + interval '1 day')
+      returning id`
     await tenant.run(async (tx) => {
       await tx`update membership set notify_push = '{report_signed}' where user_id = ${tenant.userId}`
-      await tx`insert into push_subscription (tenant_id, user_id, endpoint, p256dh, auth)
-        values (${tenant.tenantId}, ${tenant.userId}, ${endpoint}, ${ua.getPublicKey('base64url')},
+      await tx`insert into push_subscription (tenant_id, user_id, session_id, endpoint, p256dh, auth)
+        values (${tenant.tenantId}, ${tenant.userId}, ${session.id}, ${endpoint}, ${ua.getPublicKey('base64url')},
                 ${auth.toString('base64url')})`
       await tx`insert into notification (tenant_id, user_id, kind, ref_id, title, body, route, created_at)
         values (${tenant.tenantId}, ${tenant.userId}, 'report_signed', uuid_v7(), 'Bericht unterschrieben', 'Bad', '/berichte/1', now()),
@@ -76,12 +80,21 @@ describe.skipIf(!testDatabaseUrl)('Push-Benachrichtigungen (integration)', () =>
     expect(await dispatchPush(db.app, keys, 'https://bau.example', log, send)).toBe(0)
     expect(calls).toHaveLength(1)
 
+    // An expired login gets nothing on its device.
+    const another = (title: string) =>
+      tenant.run(
+        (tx) => tx`insert into notification (tenant_id, user_id, kind, ref_id, title, route)
+          values (${tenant.tenantId}, ${tenant.userId}, 'report_signed', uuid_v7(), ${title}, '/')`,
+      )
+    await db.admin`update user_session set expires_at = now() - interval '1 minute' where id = ${session.id}`
+    await another('Abgelaufen')
+    expect(await dispatchPush(db.app, keys, 'https://bau.example', log, send)).toBe(0)
+    expect(calls).toHaveLength(1)
+    await db.admin`update user_session set expires_at = now() + interval '1 day' where id = ${session.id}`
+
     // 410 Gone: the browser unsubscribed – the row is removed.
     status = 410
-    await tenant.run(
-      (tx) => tx`insert into notification (tenant_id, user_id, kind, ref_id, title, route)
-        values (${tenant.tenantId}, ${tenant.userId}, 'report_signed', uuid_v7(), 'Noch einer', '/')`,
-    )
+    await another('Noch einer')
     expect(await dispatchPush(db.app, keys, 'https://bau.example', log, send)).toBe(0)
     expect(await tenant.run((tx) => tx`select id from push_subscription`)).toHaveLength(0)
   })

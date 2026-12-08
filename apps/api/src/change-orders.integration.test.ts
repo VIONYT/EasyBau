@@ -172,6 +172,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
     ])
     expect(result.totals).toMatchObject({ draftNetCents: 12_500, totalNetCents: 200_000 })
     await finalize(order.id)
+    // A new version stays a Mehrmengen-Nachtrag (the draft is discarded again).
+    const version = await admin.post(`/api/v1/documents/${order.id}/versions`, {})
+    expect(version.statusCode, version.body).toBe(201)
+    const linked = await h.adminSql<{ variance: string | null }[]>`
+      select variance_of_item_id as variance from document_item where document_id = ${version.json().id}`
+    expect(linked.map((l) => l.variance)).toEqual([wall?.id])
+    expect((await admin.delete(`/api/v1/documents/${version.json().id}`)).statusCode).toBe(204)
     expect((await setStatus(order.id, 'sent')).statusCode).toBe(200)
     result = await contractOf()
     expect(result.totals).toMatchObject({ offeredNetCents: 12_500, potentialNetCents: 212_500 })
@@ -363,5 +370,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
     ).toBe(200)
     // Decided: a change becomes a new Nachtrag.
     expect((await admin.post(`/api/v1/documents/${v2.id}/versions`, {})).statusCode).toBe(409)
+    // The accepted version 2 is billable, although its positions descend from version 1.
+    const invoice = await create({
+      type: 'invoice',
+      invoiceKind: 'standard',
+      sourceDocumentId: v2.id,
+    })
+    const check = (await admin.get(`/api/v1/documents/${invoice.id}/finalize-check`)).json()
+    expect(JSON.stringify(check.errors)).not.toContain('nicht beauftragt')
+    await admin.delete(`/api/v1/documents/${invoice.id}`)
   })
 })

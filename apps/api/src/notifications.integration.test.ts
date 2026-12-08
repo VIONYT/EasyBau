@@ -250,4 +250,20 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
     expect((await admin.delete(`/api/v1/push/subscriptions${query}`)).statusCode).toBe(204)
     expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(0)
   })
+
+  it('stops pushing to the devices of a person whose sessions an admin ended (lost phone)', async () => {
+    const keys = {
+      p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    }
+    const endpoint = 'https://web.push.apple.com/QVerloren'
+    expect((await office.post('/api/v1/push/subscriptions', { endpoint, keys })).statusCode).toBe(
+      204,
+    )
+    expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(1)
+    const [user] = await h.adminSql<{ id: string }[]>`
+      select id from app_user where email = 'buero@example.test'`
+    expect((await admin.post(`/api/v1/users/${user?.id}/reset-mfa`, {})).statusCode).toBe(204)
+    expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(0)
+  })
 })

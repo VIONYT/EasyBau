@@ -37,12 +37,13 @@ const canTime = (auth: AuthContext) =>
   ['time.own', 'time.team', 'time.others'].some((p) => auth.permissions.has(p))
 
 /** Entries the person may see: everything (office), own + own projects (Kolonne), or own. */
-function visible(tx: Tx, auth: AuthContext) {
+export function visible(tx: Tx, auth: AuthContext, alias = 'e') {
+  const e = tx(alias)
   if (auth.permissions.has('time.others')) return tx`true`
   if (auth.permissions.has('time.team'))
-    return tx`(e.user_id = ${auth.userId} or exists (
-      select 1 from project_member m where m.project_id = e.project_id and m.user_id = ${auth.userId}))`
-  return tx`e.user_id = ${auth.userId}`
+    return tx`(${e}.user_id = ${auth.userId} or exists (
+      select 1 from project_member m where m.project_id = ${e}.project_id and m.user_id = ${auth.userId}))`
+  return tx`${e}.user_id = ${auth.userId}`
 }
 
 interface Row extends Omit<TimeEntryDto, 'canDelete'> {

@@ -80,9 +80,12 @@ async function siteOverview(tx: Tx, auth: AuthContext, today: string): Promise<D
            to_char(p.start_date, 'YYYY-MM-DD') as "startDate", to_char(p.end_date, 'YYYY-MM-DD') as "endDate"
     from project p left join project_status s on s.id = p.status_id
     where p.archived_at is null and coalesce(s.is_closed, false) = false
+      and ${projectVisibility(tx, auth)}
       and case
         -- Planned on the Plantafel today: exactly those sites; otherwise own projects running today.
-        when exists (select 1 from schedule_assignment a where a.user_id = ${auth.userId}
+        -- Assignments count only on visible projects (a removed member keeps a stale one).
+        when exists (select 1 from schedule_assignment a join project q on q.id = a.project_id
+                       where a.user_id = ${auth.userId} and ${projectVisibility(tx, auth, 'q')}
                        and ${today}::date between a.start_date and a.end_date)
         then exists (select 1 from schedule_assignment a where a.project_id = p.id and a.user_id = ${auth.userId}
                        and ${today}::date between a.start_date and a.end_date)

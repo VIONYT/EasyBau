@@ -129,6 +129,7 @@ Danach `https://<APP_DOMAIN>` öffnen, den Code eingeben, die Firma und das erst
 
 - Standard: aus. Freischalten mit `PUSH_ENABLED=true` in der `.env` (braucht `PUBLIC_URL`), Stack neu starten. Danach schaltet jede Person Push unter „Benachrichtigungen“ je Gerät ein.
 - Der Worker schickt neue Benachrichtigungen alle 15 Sekunden an den Push-Dienst des jeweiligen Browsers: `fcm.googleapis.com` (Chrome, Android, Edge), `*.push.apple.com` (Safari, iPhone), `updates.push.services.mozilla.com` (Firefox), `*.notify.windows.com`. Andere Adressen nimmt der Server nicht an. Der Inhalt ist für das Gerät verschlüsselt; der Push-Dienst sieht nur, wann eine Nachricht an welches Gerät geht.
+- Push gehört zur Anmeldung auf dem Gerät: Abmelden, Ablauf der Sitzung, Passwort-Reset oder das Zurücksetzen des 2. Faktors beenden auch Push auf diesem Gerät.
 - Die Schlüssel (VAPID) werden aus `APP_SECRET` abgeleitet. Wird `APP_SECRET` geändert, müssen alle Personen Push auf ihren Geräten neu einschalten.
 - Kein erneuter Versuch: eine nicht zugestellte Push-Nachricht steht weiter in der App.
 

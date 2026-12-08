@@ -435,10 +435,11 @@ export function registerNotificationRoutes(
       services,
       auth,
       (tx) => tx`
-      insert into push_subscription (tenant_id, user_id, endpoint, p256dh, auth)
-      values (${auth.tenantId}, ${auth.userId}, ${input.endpoint}, ${input.keys.p256dh}, ${input.keys.auth})
+      insert into push_subscription (tenant_id, user_id, session_id, endpoint, p256dh, auth)
+      values (${auth.tenantId}, ${auth.userId}, ${auth.sessionId}, ${input.endpoint}, ${input.keys.p256dh}, ${input.keys.auth})
       on conflict (tenant_id, endpoint) do update
-        set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+        set user_id = excluded.user_id, session_id = excluded.session_id, p256dh = excluded.p256dh,
+            auth = excluded.auth`,
     )
     return reply.status(204).send()
   })

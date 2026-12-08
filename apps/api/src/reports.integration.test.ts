@@ -155,6 +155,32 @@ describe.skipIf(!process.env.DATABASE_URL)('Bautagebuch / reports (integration)'
     expect((await admin.delete(`/api/v1/reports/${tuesday.id}`)).statusCode).toBe(204)
   })
 
+  it('prefills only the times the author may see', async () => {
+    for (const body of [{ userIds: [workerId] }, {}]) {
+      const time = await admin.post('/api/v1/time-entries', {
+        ...body,
+        projectId,
+        workDate: '2026-11-11',
+        start: '07:00',
+        end: '09:00',
+        breakMinutes: 0,
+      })
+      expect(time.statusCode, time.body).toBe(201)
+    }
+    // team_member has only time.own: the colleague's hours stay hidden.
+    const own = await worker.post(`/api/v1/projects/${projectId}/reports`, {
+      reportDate: '2026-11-11',
+    })
+    expect(own.statusCode, own.body).toBe(201)
+    expect(own.json().data.staff.rows.map((r: { userId: string }) => r.userId)).toEqual([workerId])
+    expect((await admin.delete(`/api/v1/reports/${own.json().id}`)).statusCode).toBe(204)
+    const all = (
+      await admin.post(`/api/v1/projects/${projectId}/reports`, { reportDate: '2026-11-11' })
+    ).json()
+    expect(all.data.staff.rows).toHaveLength(2)
+    expect((await admin.delete(`/api/v1/reports/${all.id}`)).statusCode).toBe(204)
+  })
+
   it('allows only one open daily report per project and day', async () => {
     const again = await admin.post(`/api/v1/projects/${projectId}/reports`, {
       reportDate: '2026-11-09',

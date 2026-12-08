@@ -27,6 +27,12 @@ export async function enablePush(key: string): Promise<void> {
   await api('POST', '/api/v1/push/subscriptions', sub.toJSON())
 }
 
+/** After a login: the server binds push to the session, so an allowed device registers again. */
+export async function registerPush(): Promise<void> {
+  const sub = await subscription()
+  if (sub) await api('POST', '/api/v1/push/subscriptions', sub.toJSON())
+}
+
 /** Turns push off on this device (also on logout, so the next person gets nothing). */
 export async function disablePush(): Promise<void> {
   const sub = await subscription()

@@ -366,9 +366,11 @@ export async function invoiceFinalizeCheck(
            bool_or(d.type = 'order_confirmation' or s.payment_plan_rate_id is not null or (d.type = 'change_order' and (
              co.status = 'accepted' or (co.status = 'partially_accepted' and coalesce(dec.accepted, false))
            ))) as "inContract",
+           -- An earlier version replaced by a finished newer one is decided through that one.
            max(case when d.type = 'change_order' and not (
              co.status = 'accepted' or (co.status = 'partially_accepted' and coalesce(dec.accepted, false))
-           ) then co.number end)::int as "openChangeOrder",
+           ) and not exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft')
+           then co.number end)::int as "openChangeOrder",
            (select t.name || ' vom ' || to_char(r.report_date, 'DD.MM.YYYY')
             from document_item o join report r on r.id = o.source_report_id
             join report_template t on t.id = r.template_id where o.id = c.item_id) as report

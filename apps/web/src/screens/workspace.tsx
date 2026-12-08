@@ -6,7 +6,7 @@ import { Field, FormError, optional, useForm } from '../forms'
 import { t, tf } from '../i18n'
 import { hasWaitingChanges } from '../offline/client'
 import { OfflineBar } from '../offline/OfflineBar'
-import { disablePush } from '../push'
+import { disablePush, registerPush } from '../push'
 import { type Navigate, parseRoute, type Route, useRoute } from '../router'
 import { AuditScreen } from './audit'
 import { Catalog } from './catalog'
@@ -62,6 +62,10 @@ export function Workspace({
   useEffect(() => {
     if (locked && route.view !== 'security') navigate({ view: 'security' })
   }, [locked, route.view, navigate])
+  // Push belongs to the login session: a device that already allows push registers again.
+  useEffect(() => {
+    if (!locked) registerPush().catch(() => undefined)
+  }, [locked])
   const current: Route = locked ? { view: 'security' } : route
   const notifications = useNotifications()
   const activeTab: Tab | null =

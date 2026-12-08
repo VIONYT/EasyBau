@@ -64,8 +64,9 @@ async function quoteFor(tx: Tx, projectId: string, lv: GaebLv) {
 /** Differences between award and quote; positions of the award missing in the quote are problems. */
 function compareAward(quote: QuoteItem[], lv: GaebLv) {
   const awarded = new Map(itemsOf(lv.nodes).map((i) => [i.oz, i]))
+  const quoted = new Set(quote.map((q) => q.oz))
   const problems = [...awarded.keys()]
-    .filter((oz) => !quote.some((q) => q.oz === oz))
+    .filter((oz) => !quoted.has(oz))
     .map((oz) => `Position ${oz} des Auftrags fehlt im Angebot.`)
   const deviations: GaebDeviation[] = []
   for (const q of quote) {
