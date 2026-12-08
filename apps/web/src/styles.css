@@ -92,6 +92,12 @@ legend {
   border-radius: 8px;
 }
 
+/* Safari sizes date/time inputs by their value (empty vs. filled jumps) and centres it */
+.field input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
 .field input:focus-visible,
 .search:focus-visible,
 .button:focus-visible,
@@ -105,6 +111,8 @@ legend {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 0 var(--space-4);
+  /* an error under one field must not stretch (and shift) its neighbours */
+  align-items: start;
 }
 
 /* --- Workspace ------------------------------------------------------------ */
