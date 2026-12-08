@@ -14,12 +14,12 @@ import { type ApiError, api, downloadFile, mutate } from '../api'
 import { Field, FormError, optional, SelectField, useForm, value } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import { addDays, mondayOf, weekdayOf } from '../schedule'
+import { positionLabel } from './post-calculation'
 import { VacationPanel } from './vacation'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const hours = (minutes: number) =>
   `${Math.trunc(minutes / 60)}:${String(Math.abs(minutes % 60)).padStart(2, '0')} h`
-const positionLabel = (p: TimePosition) => [p.oz, p.shortText].filter(Boolean).join(' ')
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const dayLabel = (iso: string) =>
   `${WEEKDAYS[weekdayOf(iso)]} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`

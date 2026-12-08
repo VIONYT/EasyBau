@@ -310,7 +310,6 @@ function siteWeather(
     lat: lat.toFixed(2),
     lon: lon.toFixed(2),
     date: today,
-    last_date: today,
     tz: 'Europe/Berlin',
   })
   const value = fetchFn(`${url.replace(/\/$/, '')}/weather?${query}`, {

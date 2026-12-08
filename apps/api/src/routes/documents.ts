@@ -1403,6 +1403,8 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
             : 'Aus diesem Dokument wurden weitere Dokumente erstellt. Bitte zuerst diese löschen.',
         )
       }
+      // payment_plan_rate has no ON DELETE CASCADE (0071).
+      await tx`delete from payment_plan_rate where document_id = ${id}`
       await tx`delete from document where id = ${id}`
     })
     return reply.status(204).send()

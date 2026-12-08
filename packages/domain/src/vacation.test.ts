@@ -23,4 +23,12 @@ describe('vacationDays', () => {
     expect(vacationDays(periods, 2026, new Set([1, 2, 3, 4, 5, 6]), new Set())).toBe(1.5)
     expect(vacationDays(periods, 2025, MO_FR, new Set())).toBe(0)
   })
+
+  it('counts a date once when absences overlap', () => {
+    const full = { startDate: '2026-06-01', endDate: '2026-06-02', halfDay: false }
+    const half = { startDate: '2026-06-01', endDate: '2026-06-01', halfDay: true }
+    expect(vacationDays([full, full], 2026, MO_FR, new Set())).toBe(2)
+    expect(vacationDays([half, full], 2026, MO_FR, new Set())).toBe(2)
+    expect(vacationDays([half, half], 2026, MO_FR, new Set())).toBe(0.5)
+  })
 })

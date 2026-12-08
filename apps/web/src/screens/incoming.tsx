@@ -19,6 +19,7 @@ import { centsToInput, formatBytes, formatCents, formatDateTime, parseEuro } fro
 import { FormError } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
+import { PositionSelect } from './post-calculation'
 
 /**
  * Eingangsrechnungen (P1.11): receive PDF/ZUGFeRD/XRechnung/photos, review ("Zu prüfen") with
@@ -1276,8 +1277,7 @@ function ReviewForm({
               />
             </div>
             {a.target.startsWith('p:') ? (
-              <PositionSelect
-                id={`${id}-i-${a.key}`}
+              <AllocationPosition
                 projectId={a.target.slice(2)}
                 value={a.itemId}
                 onChange={(itemId) => setAllocation(a.key, { itemId })}
@@ -1498,13 +1498,11 @@ function PaymentPanel({
 const positionsByProject = new Map<string, Promise<TimePosition[]>>()
 
 /** Optional contract position of an allocation; only shown when the project has a contract. */
-function PositionSelect({
-  id,
+function AllocationPosition({
   projectId,
   value,
   onChange,
 }: {
-  id: string
   projectId: string
   value: string | null
   onChange: (itemId: string | null) => void
@@ -1524,23 +1522,5 @@ function PositionSelect({
       live = false
     }
   }, [projectId])
-  if (!positions.length) return null
-  return (
-    <div className="field">
-      <label htmlFor={id}>{t('pc.costPosition')}</label>
-      <select
-        id={id}
-        className="select"
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        <option value="">{t('pc.noPosition')}</option>
-        {positions.map((p) => (
-          <option key={p.id} value={p.id}>
-            {[p.oz, p.shortText].filter(Boolean).join(' ')}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
+  return <PositionSelect positions={positions} value={value} onChange={onChange} />
 }

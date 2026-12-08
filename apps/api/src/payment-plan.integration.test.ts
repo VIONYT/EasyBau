@@ -129,6 +129,68 @@ describe.skipIf(!process.env.DATABASE_URL)('Zahlungsplan (integration)', () => {
     expect((await plan()).nextRateId).toBe(first?.id)
   })
 
+  it('keeps a billed rate fixed and catches it billed twice', async () => {
+    await admin.patch('/api/v1/settings/company', {
+      street: 'Werkstraße 2',
+      postalCode: '30169',
+      city: 'Hannover',
+      taxNumber: '25/123/45678',
+      iban: 'DE89370400440532013000',
+    })
+    const [first, second] = (await plan()).rates
+    const create = (rateId: string | undefined) =>
+      admin.post(`/api/v1/projects/${projectId}/documents`, {
+        type: 'invoice',
+        invoiceKind: 'progress',
+        sourceDocumentId: order.id,
+        paymentPlanRateId: rateId,
+      })
+    const billed = (await create(first?.id)).json() as DocumentDetail
+    await admin.patch(`/api/v1/documents/${billed.id}`, {
+      serviceFrom: '2026-12-01',
+      serviceTo: '2026-12-05',
+    })
+    const done = await admin.post(`/api/v1/documents/${billed.id}/finalize`, {
+      acknowledgeWarnings: true,
+    })
+    expect(done.statusCode, done.body).toBe(200)
+    const rates = (percent: string) => [
+      { id: first?.id, label: first?.label, percent },
+      { id: second?.id, label: second?.label, amountCents: 50_000 },
+    ]
+    const changed = await admin.put(`/api/v1/documents/${order.id}/payment-plan`, {
+      rates: rates('40'),
+    })
+    expect(changed.statusCode).toBe(409)
+    const same = await admin.put(`/api/v1/documents/${order.id}/payment-plan`, {
+      rates: rates('30.0'),
+    })
+    expect(same.statusCode, same.body).toBe(200)
+
+    // A second draft that still carries the rate (e.g. created before the first was finalized).
+    const other = (await create(second?.id)).json() as DocumentDetail
+    await h.adminSql`update document_item set payment_plan_rate_id = ${first?.id as string}
+                     where document_id = ${other.id}`
+    const check = (
+      await admin.get(`/api/v1/documents/${other.id}/finalize-check`)
+    ).json() as FinalizeCheck
+    expect(check.errors.map((e) => e.message)).toContain(
+      `Die Rate „${first?.label}“ ist bereits mit Rechnung ${done.json().number} abgerechnet. Bitte die Position entfernen.`,
+    )
+    expect((await admin.delete(`/api/v1/documents/${other.id}`)).statusCode).toBe(204)
+  })
+
+  it('deletes a draft order together with its plan', async () => {
+    const draft = (
+      await admin.post(`/api/v1/projects/${projectId}/documents`, { type: 'order_confirmation' })
+    ).json() as DocumentDetail
+    const saved = await admin.put(`/api/v1/documents/${draft.id}/payment-plan`, {
+      rates: [{ label: 'Anzahlung', percent: '20' }],
+    })
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect((await admin.delete(`/api/v1/documents/${draft.id}`)).statusCode).toBe(204)
+  })
+
   it('keeps other companies out (RLS)', async () => {
     const own = await h.adminSql<{ n: number }[]>`select count(*)::int as n from payment_plan_rate`
     expect(own[0]?.n).toBeGreaterThan(0)

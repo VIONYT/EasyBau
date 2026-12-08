@@ -6,6 +6,11 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ### Behoben
 - CSV-Import von Kontakten und Stammdaten: Dateien über 1 MB wurden abgelehnt (Fehler 413), obwohl 5 bzw. 10 MB erlaubt sind.
+- Wetter: Bright Sky bekam ein unzulässiges Enddatum, die Übersicht zeigte für heute kein Wetter.
+- Entwurf einer Auftragsbestätigung mit Zahlungsplan ließ sich nicht löschen (Fehler 500).
+- Zahlungsplan: Eine Rate kann nicht mehr in zwei Rechnungen festgeschrieben werden; Prozent und Betrag einer abgerechneten Rate bleiben fest.
+- Zeiterfassung: Zwei gleichzeitig gespeicherte, sich überschneidende Zeiten derselben Person am selben Tag werden abgewiesen.
+- Urlaubskonto: Überschneidende Abwesenheiten zählen einen Tag nur einmal.
 
 ### Neu
 - **Wetter auf der Übersicht (neue Variablen `WEATHER_ENABLED`, Standard aus, und `WEATHER_URL`):** Projekte bekommen Breiten-/Längengrad der Baustelle (von Hand oder **Aktuellen Standort übernehmen** am Handy). Ist Wetter eingeschaltet, zeigt **Heute auf der Baustelle** für diese Projekte Wetter, Temperatur, Niederschlag und starken Wind von 6 bis 18 Uhr (Daten des Deutschen Wetterdienstes über Bright Sky). Der Server sendet nur die auf ca. 1 km gerundeten Koordinaten und speichert die Antwort eine Stunde.

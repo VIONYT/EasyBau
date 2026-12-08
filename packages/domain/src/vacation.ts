@@ -18,7 +18,8 @@ export function vacationDays(
   workingWeekdays: ReadonlySet<number>,
   holidays: ReadonlySet<string>,
 ): number {
-  let halfDays = 0
+  // Half days per date; overlapping absences count a date once (a full day wins).
+  const halfDays = new Map<number, number>()
   for (const p of periods) {
     const from = Math.max(Date.parse(`${p.startDate}T00:00:00Z`), Date.UTC(year, 0, 1))
     const to = Math.min(Date.parse(`${p.endDate}T00:00:00Z`), Date.UTC(year, 11, 31))
@@ -26,8 +27,10 @@ export function vacationDays(
       const date = new Date(t)
       const weekday = date.getUTCDay() || 7
       if (!workingWeekdays.has(weekday) || holidays.has(date.toISOString().slice(0, 10))) continue
-      halfDays += p.halfDay ? 1 : 2
+      halfDays.set(t, Math.max(halfDays.get(t) ?? 0, p.halfDay ? 1 : 2))
     }
   }
-  return halfDays / 2
+  let sum = 0
+  for (const n of halfDays.values()) sum += n
+  return sum / 2
 }

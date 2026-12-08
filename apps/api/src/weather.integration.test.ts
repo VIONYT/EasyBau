@@ -76,7 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Wetter (integration)', () => {
       condition: 'rain',
     })
     expect(requests).toEqual([
-      'https://weather.test/weather?lat=52.37&lon=9.74&date=2026-12-08&last_date=2026-12-08&tz=Europe%2FBerlin',
+      'https://weather.test/weather?lat=52.37&lon=9.74&date=2026-12-08&tz=Europe%2FBerlin',
     ])
     await office.get('/api/v1/dashboard/weather')
     expect(requests).toHaveLength(1)

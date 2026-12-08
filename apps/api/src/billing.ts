@@ -330,6 +330,21 @@ export async function invoiceFinalizeCheck(
       message: `Lieferschein ${row.note} ist bereits mit Rechnung ${row.invoice} abgerechnet. Bitte die Positionen entfernen.`,
     })
   }
+  // Zahlungsplan: a rate must not be billed twice (two drafts finalized one after another).
+  const billedRates = await tx<{ label: string; invoice: string }[]>`
+    select distinct r.label, d.number as invoice
+    from document_item i
+    join payment_plan_rate r on r.id = i.payment_plan_rate_id
+    join document_item o on o.payment_plan_rate_id = r.id
+    join document d on d.id = o.document_id
+    where i.document_id = ${doc.id} and d.id <> ${doc.id} and d.status not in ('draft', 'cancelled')
+      and d.invoice_kind is distinct from 'cancellation' and ${doc.invoiceKind !== 'cancellation'}`
+  for (const row of billedRates) {
+    errors.push({
+      field: 'items',
+      message: `Die Rate „${row.label}“ ist bereits mit Rechnung ${row.invoice} abgerechnet. Bitte die Position entfernen.`,
+    })
+  }
   const origins = await tx<
     {
       itemId: string

@@ -4,7 +4,7 @@ import type {
   ProjectCostRequest,
   TimePosition,
 } from '@easybau/schemas'
-import { Button, DataTable, formatEuroInput, MoneyField } from '@easybau/ui'
+import { Button, DataTable, formatEuroInput, MoneyField, SelectField } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
 import { formatCents, formatDateTime, formatInputNumber, parseEuro } from '../format'
@@ -245,8 +245,33 @@ export function PostCalculationPanel({
 }
 
 /** New costs, or with `cost` change existing ones. */
-const positionLabel = (p: TimePosition | undefined) =>
+export const positionLabel = (p: TimePosition | undefined) =>
   p ? [p.oz, p.shortText].filter(Boolean).join(' ') : ''
+
+/** Optional contract position of a cost (Nachkalkulation je Position); hidden without contract. */
+export function PositionSelect({
+  positions,
+  value,
+  onChange,
+}: {
+  positions: TimePosition[]
+  value: string | null
+  onChange: (itemId: string | null) => void
+}) {
+  if (!positions.length) return null
+  return (
+    <SelectField
+      label={t('pc.costPosition')}
+      name="documentItemId"
+      value={value ?? ''}
+      options={[
+        { value: '', label: t('pc.noPosition') },
+        ...positions.map((p) => ({ value: p.id, label: positionLabel(p) })),
+      ]}
+      onChange={(v) => onChange(v || null)}
+    />
+  )
+}
 
 function CostForm({
   projectId,
@@ -348,24 +373,11 @@ function CostForm({
           invalid={Number.isNaN(cents)}
         />
       </div>
-      {positions.length ? (
-        <div className="field">
-          <label htmlFor={`${id}-position`}>{t('pc.costPosition')}</label>
-          <select
-            id={`${id}-position`}
-            className="select"
-            value={itemId}
-            onChange={(e) => setItemId(e.target.value)}
-          >
-            <option value="">{t('pc.noPosition')}</option>
-            {positions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {positionLabel(p)}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+      <PositionSelect
+        positions={positions}
+        value={itemId || null}
+        onChange={(v) => setItemId(v ?? '')}
+      />
       <div className="actions">
         <Button type="submit" width="natural" disabled={!valid || busy}>
           {cost ? t('common.save') : t('pc.add')}

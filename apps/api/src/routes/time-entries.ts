@@ -210,6 +210,8 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
       const ids: string[] = []
       for (const userId of userIds) {
         const name = await checkTarget(tx, auth, userId, input.projectId)
+        // Serializes concurrent entries of the same person and day, so the overlap check holds.
+        await tx`select pg_advisory_xact_lock(hashtext(${userId} || ${input.workDate}))`
         // One person cannot be on two sites at once (reversed entries and reversals do not count).
         const [overlap] = await tx`
           select 1 from time_entry e

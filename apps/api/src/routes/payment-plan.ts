@@ -14,6 +14,7 @@ import { loadDocument } from './documents.js'
  */
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
+const num = (v: string | null) => (v === null ? null : Number(v))
 
 interface RateRow {
   id: string
@@ -99,7 +100,17 @@ export function registerPaymentPlanRoutes(app: FastifyInstance, services: Servic
           condition: rate.condition ?? null,
         }
         if (rate.id) {
-          if (!current.rates.some((r) => r.id === rate.id)) throw notFound('Die Rate')
+          const before = current.rates.find((r) => r.id === rate.id)
+          if (!before) throw notFound('Die Rate')
+          // The invoice already billed this amount; changing it would let plan and invoice drift.
+          if (
+            before.invoice &&
+            (num(before.percent) !== num(rate.percent) || before.amountCents !== rate.amountCents)
+          )
+            throw new HttpError(
+              409,
+              `Die Rate „${before.label}“ ist bereits abgerechnet; Prozent und Betrag bleiben.`,
+            )
           await tx`update payment_plan_rate set ${tx(values)} where id = ${rate.id}`
         } else {
           await tx`insert into payment_plan_rate ${tx({ ...values, tenant_id: auth.tenantId, document_id: id })}`
