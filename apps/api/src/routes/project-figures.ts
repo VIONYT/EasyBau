@@ -147,8 +147,14 @@ export async function loadProjectFigures(
       invoiceCount: new Set(rows.map((r) => r.invoiceId)).size,
     }
   }
+  // Ist-Stunden: every recorded time of the project; a reversal cancels its original.
+  const [actual] = await tx<{ hours: string }[]>`
+    select round(coalesce(sum(case when reverses_entry_id is null then minutes else -minutes end), 0)
+                 / 60.0, 2)::text as hours
+    from time_entry where project_id = ${projectId}`
   return {
     plannedHours: figures.plannedHours,
+    actualHours: actual?.hours ?? '0.00',
     hoursBasis: planned.basis,
     uncalculatedCount: figures.uncalculatedCount,
     contractNetCents: n(figures.contractNetCents),

@@ -25,12 +25,14 @@ import { Schedule } from './schedule'
 import { NotificationsScreen, SearchBox, SearchScreen, useNotifications } from './search'
 import { Security } from './security'
 import { Settings } from './settings'
+import { TimeScreen } from './time'
 import { Users } from './users'
 
 type Tab =
   | 'dashboard'
   | 'projects'
   | 'schedule'
+  | 'time'
   | 'invoices'
   | 'incoming'
   | 'contacts'
@@ -77,6 +79,12 @@ export function Workspace({
     { key: 'dashboard', label: t('nav.dashboard'), visible: !locked },
     { key: 'projects', label: t('nav.projects'), visible: !locked },
     { key: 'schedule', label: t('nav.schedule'), visible: !locked },
+    {
+      key: 'time',
+      label: t('nav.time'),
+      visible:
+        !locked && ['time.own', 'time.team', 'time.others'].some((p) => me.permissions.includes(p)),
+    },
     {
       key: 'invoices',
       label: t('nav.invoices'),
@@ -210,6 +218,7 @@ export function Workspace({
         ) : null}
         {current.view === 'projects' ? <Projects me={me} navigate={navigate} /> : null}
         {current.view === 'schedule' ? <Schedule me={me} navigate={navigate} /> : null}
+        {current.view === 'time' ? <TimeScreen me={me} /> : null}
         {current.view === 'project' ? (
           <ProjectScreen me={me} id={current.id} section={current.section} navigate={navigate} />
         ) : null}

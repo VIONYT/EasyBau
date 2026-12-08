@@ -65,3 +65,16 @@ Auf Android-Geräten mit Chrome oder Edge werden wartende Änderungen auch dann 
 **Ablage › Foto aufnehmen** oder **Dateien hochladen**; Ordner nach der Vorlage Ihrer Firma. Pläne (PDF) öffnen sich direkt im Browser.
 
 ![Ablage auf dem iPhone](../screenshots/iphone-ablage.png)
+
+## Zeiten erfassen
+
+Unter **Zeiten** tragen Sie Arbeitszeiten nach: Tag, Projekt, von–bis und Pause (eine Stempeluhr gibt es nicht).
+
+- **Für wen:** jede Person für sich. Die Teamleitung kann für Mitarbeitende ihrer eigenen Projekte mittragen (Kolonne: mehrere Personen ankreuzen), das Büro für alle.
+- **Überschneidungen** einer Person (zwei Baustellen zur selben Zeit) lehnt EasyBau ab. Über Mitternacht bitte zwei Einträge.
+- **Hinweise nach dem Arbeitszeitgesetz:** mehr als 10 Stunden am Tag (§ 3) oder zu wenig Pause (§ 4: bei mehr als 6 Stunden 30 Minuten, bei mehr als 9 Stunden 45 Minuten; Lücken ab 15 Minuten zwischen zwei Einträgen zählen als Pause). Es wird nichts automatisch abgezogen.
+- **Freigabe:** Das Büro gibt Zeiten frei (einzeln oder alle offenen der Woche). Bis dahin lassen sie sich löschen und neu eintragen; danach sind sie gesperrt. Eine falsche freigegebene Zeit wird **gegengebucht** und richtig neu eingetragen.
+- **Lohnabrechnung:** **CSV für die Lohnabrechnung** exportiert die Zeiten der Woche (Gegenbuchungen mit negativen Stunden).
+- **Projektkennzahlen** zeigen die **Ist-Stunden** neben den Soll-Stunden aus der Kalkulation.
+
+Zeiten werden nur mit Verbindung gespeichert; ohne Netz bitte später nachtragen.

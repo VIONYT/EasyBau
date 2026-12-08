@@ -187,4 +187,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Zeiterfassung (integration)', () => 
     )
     expect(seen[0]?.n).toBe(0)
   })
+
+  it('shows the Ist-Stunden in the project figures', async () => {
+    // 7,5 h (new 07.12.) + 10,25 h (08.12.) + 2 × 5 h Kolonne + 2 h offline; the reversed day cancels out.
+    const figures = (await office.get(`/api/v1/projects/${projectId}/figures`)).json()
+    expect(figures.actualHours).toBe('29.75')
+  })
+
+  it('lists the own working times in the privacy report (Art. 15 DSGVO)', async () => {
+    const report = JSON.parse((await worker.get('/api/v1/auth/privacy-report')).body)
+    const times = report.Arbeitszeiten as { Tag: string; Status: string }[]
+    expect(times.length).toBeGreaterThan(3)
+    expect(times.map((t) => t.Status)).toContain('Gegenbuchung')
+  })
 })

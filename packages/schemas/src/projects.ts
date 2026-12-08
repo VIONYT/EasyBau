@@ -95,6 +95,8 @@ export interface ProjectFiguresDto {
   hoursBasis: { kind: 'contract' | 'quote'; label: string } | null
   /** Counted positions without Kalkulation (their hours are unknown). */
   uncalculatedCount: number
+  /** Ist-Stunden from the Zeiterfassung (all recorded times, reversals deducted). */
+  actualHours: string
   /** Auftragssumme = Vertragssumme netto (Hauptauftrag + beauftragte Nachträge). */
   contractNetCents: number | null
   billedNetCents: number

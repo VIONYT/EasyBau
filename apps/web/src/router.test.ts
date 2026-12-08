@@ -15,5 +15,7 @@ describe('router', () => {
   it('has a URL for the Plantafel', () => {
     expect(parseRoute('/plantafel')).toEqual({ view: 'schedule' })
     expect(pathOf({ view: 'schedule' })).toBe('/plantafel')
+    expect(parseRoute('/zeiten')).toEqual({ view: 'time' })
+    expect(pathOf({ view: 'time' })).toBe('/zeiten')
   })
 })

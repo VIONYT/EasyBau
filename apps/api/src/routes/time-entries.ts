@@ -236,7 +236,7 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
         insert into time_entry (tenant_id, user_id, project_id, work_date, start_time, end_time,
                                 break_minutes, note, reverses_entry_id, approved_at, approved_by, created_by)
         select tenant_id, user_id, project_id, work_date, start_time, end_time, break_minutes,
-               'Gegenbuchung', id, now(), ${auth.userId}, ${auth.userId}
+               note, id, now(), ${auth.userId}, ${auth.userId}
         from time_entry where id = ${id}
         returning id`
       return tx<Row[]>`

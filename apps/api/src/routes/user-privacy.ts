@@ -47,6 +47,14 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
   const projects = await tx`
     select p.number as "Nummer", p.name as "Name" from project_member pm
     join project p on p.id = pm.project_id where pm.user_id = ${userId} order by p.name`
+  const times = await tx`
+    select to_char(e.work_date, 'YYYY-MM-DD') as "Tag", p.name as "Projekt",
+           to_char(e.start_time, 'HH24:MI') as "Von", to_char(e.end_time, 'HH24:MI') as "Bis",
+           e.break_minutes as "Pause (min)", e.note as "Notiz",
+           case when e.reverses_entry_id is not null then 'Gegenbuchung'
+                when e.approved_at is not null then 'freigegeben' else 'offen' end as "Status"
+    from time_entry e join project p on p.id = e.project_id
+    where e.user_id = ${userId} order by e.work_date, e.start_time`
   const [counts] = await tx<Record<string, number>[]>`
     select (select count(*)::int from audit_event where actor_user_id = ${userId}) as "Einträge im Änderungsprotokoll",
            (select count(*)::int from notification where user_id = ${userId}) as "Benachrichtigungen",
@@ -65,6 +73,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     'Bekannte Geräte': devices,
     Mitgliedschaft: membership ?? null,
     Projekte: projects,
+    Arbeitszeiten: times,
     'Daten in dieser Firma': counts,
   }
 }

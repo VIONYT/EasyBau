@@ -2687,3 +2687,37 @@ b {
     font-size: 0.875rem;
   }
 }
+
+/* Zeiterfassung */
+.time-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.time-entry:first-child {
+  border-top: 0;
+}
+
+.time-entry-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.time-entry.is-cancelled .time-entry-main {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.time-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

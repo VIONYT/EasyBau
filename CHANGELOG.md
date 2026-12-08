@@ -5,6 +5,7 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 ## Unveröffentlicht
 
 ### Neu
+- **Zeiterfassung (Migration 0055):** Arbeitszeiten nachtragen (Tag, Projekt, von–bis, Pause) unter **Zeiten** – für sich, als Teamleitung für die Kolonne der eigenen Projekte, als Büro für alle. Überschneidungen werden abgelehnt, Hinweise nach dem Arbeitszeitgesetz (§§ 3, 4) erscheinen ohne etwas abzuziehen. Das Büro gibt Zeiten frei; freigegebene sind gesperrt und werden per Gegenbuchung korrigiert. CSV für die Lohnabrechnung, Ist-Stunden in den Projektkennzahlen, Arbeitszeiten in der Datenschutzauskunft der Person.
 - **Plantafel** (`/plantafel`): Projektzeiträume als Balken nach Kalenderwochen, Ansicht nach Projekten oder nach Mitarbeitenden (Überschneidungen untereinander), 4/8/13 Wochen, Wochenenden, Feiertage und heute markiert. Mit dem Recht, Projekte zu bearbeiten, verschiebt Ziehen das Projekt und der rechte Rand ändert das Ende (auch per Tastatur). Keine Schemaänderung; Einsätze je Tag folgen später.
 - **Erinnerung an Stundenlohnzettel (Migration 0054):** Endet die Frist, einen Regiebericht dem Auftraggeber vorzulegen (VOB/B § 15 Abs. 3), heute oder morgen oder ist sie seit höchstens einer Woche abgelaufen, erhalten die Projektmitglieder und wer den Bericht angelegt hat eine Benachrichtigung (einmal je Bericht).
 

@@ -3,7 +3,7 @@ import { type ReactNode, useId } from 'react'
 interface FieldProps {
   label: string
   name: string
-  type?: 'text' | 'email' | 'password' | 'date'
+  type?: 'text' | 'email' | 'password' | 'date' | 'time' | 'number'
   autoComplete?: string
   hint?: string | undefined
   required?: boolean
