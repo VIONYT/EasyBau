@@ -91,6 +91,69 @@ export function DeliveryReceiptPanel({
   )
 }
 
+/** Storno of a Lieferschein: it keeps its number and stays cancelled; no Stornobeleg. */
+export function DeliveryNoteCancel({
+  doc,
+  onDone,
+  onCancel,
+}: {
+  doc: DocumentDetail
+  onDone: Apply
+  onCancel: () => void
+}) {
+  const headingId = useId()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(
+        await apiWithEtag<DocumentDetail>(
+          'POST',
+          `/api/v1/documents/${doc.id}/cancel-delivery-note`,
+          { reason },
+        ),
+      )
+    } catch (err) {
+      setError((err as ApiError).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="finalize-panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('dn.cancelTitle')}</h2>
+      <p>{tf('dn.cancelExplain', { number: doc.number ?? '' })}</p>
+      <div className="field">
+        <label htmlFor={`${headingId}-reason`}>{t('dn.cancelReason')}</label>
+        <textarea
+          id={`${headingId}-reason`}
+          rows={3}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
+      <FormError>{error}</FormError>
+      <div className="button-row">
+        <Button
+          type="button"
+          variant="destructive"
+          disabled={busy || reason.trim().length < 3}
+          onClick={submit}
+        >
+          {t('inv.cancelNow')}
+        </Button>
+        <Button type="button" variant="ghost" width="natural" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
 /** Finalized Lieferschein: who confirmed the receipt, and the invoice that bills it. */
 export function DeliveryNoteStatus({
   doc,
@@ -103,6 +166,9 @@ export function DeliveryNoteStatus({
   if (!info || doc.status === 'draft') return null
   return (
     <div className="delivery-status">
+      {doc.status === 'cancelled' ? (
+        <p className="notice inline">{tf('dn.cancelled', { reason: doc.cancelReason ?? '' })}</p>
+      ) : null}
       {info.receipt ? (
         <>
           <p>
@@ -116,11 +182,11 @@ export function DeliveryNoteStatus({
             alt={tf('dn.receivedAlt', { name: info.receipt.name })}
           />
         </>
-      ) : (
+      ) : doc.status === 'cancelled' ? null : (
         <p className="hint">{t('dn.notReceived')}</p>
       )}
       <p className="hint">
-        {info.billedIn ? (
+        {doc.status === 'cancelled' ? null : info.billedIn ? (
           <a
             href={`/dokumente/${info.billedIn.id}`}
             onClick={(e) => {

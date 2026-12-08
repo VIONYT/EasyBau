@@ -3044,6 +3044,40 @@
         }
       }
     },
+    "/api/v1/documents/{id}/cancel-delivery-note": {
+      "post": {
+        "operationId": "postApiV1DocumentsIdCancelDeliveryNote",
+        "tags": [
+          "delivery-notes"
+        ],
+        "description": "Recht: `document.cancel`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{id}/compare": {
       "get": {
         "operationId": "getApiV1DocumentsIdCompare",

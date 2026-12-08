@@ -1,5 +1,9 @@
 import type { Tx } from '@easybau/db'
-import { applyDeliveryNotesRequest, type BillableDeliveryNote } from '@easybau/schemas'
+import {
+  applyDeliveryNotesRequest,
+  type BillableDeliveryNote,
+  cancelInvoiceRequest,
+} from '@easybau/schemas'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { type AuthContext, inTenant, requirePermission, type Services } from '../context.js'
@@ -55,6 +59,35 @@ async function requireInvoiceDraft(tx: Tx, auth: AuthContext, id: string) {
 }
 
 export function registerDeliveryNoteRoutes(app: FastifyInstance, services: Services) {
+  // Storno: only while no invoice contains it; number and original PDF stay (trigger 0067).
+  app.post('/api/v1/documents/:id/cancel-delivery-note', async (request, reply) => {
+    const auth = requirePermission(request, 'document.cancel')
+    const { id } = parse(idParam, request.params)
+    const { reason } = parse(cancelInvoiceRequest, request.body ?? {})
+    const doc = await inTenant(services, auth, async (tx) => {
+      const current = await loadDocument(tx, auth, id)
+      if (!current) throw notFound('Das Dokument')
+      await tx`select id from document where id = ${id} for update`
+      if (current.type !== 'delivery_note' || current.status === 'draft') {
+        throw new HttpError(409, 'Stornieren lassen sich hier nur fertige Lieferscheine.')
+      }
+      if (current.status === 'cancelled')
+        throw new HttpError(409, 'Der Lieferschein ist bereits storniert.')
+      const [row] = await noteRows(tx, tx`n.id = ${id}`)
+      if (row?.usedIn) {
+        throw new HttpError(
+          409,
+          row.usedIn.number
+            ? `Der Lieferschein ist mit Rechnung ${row.usedIn.number} abgerechnet. Bitte zuerst die Rechnung stornieren.`
+            : 'Der Lieferschein ist in einem Rechnungsentwurf. Bitte dort zuerst die Positionen entfernen.',
+        )
+      }
+      await tx`update document set status = 'cancelled', cancel_reason = ${reason} where id = ${id}`
+      return loadDocument(tx, auth, id)
+    })
+    return sendDocument(reply, doc)
+  })
+
   app.get(
     '/api/v1/documents/:id/delivery-notes',
     async (request): Promise<BillableDeliveryNote[]> => {

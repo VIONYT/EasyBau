@@ -35,7 +35,12 @@ import { Field, FormError, optional, SelectField, TextArea, useForm, value } fro
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
 import { articlePrice } from './catalog'
-import { DeliveryNoteApplyPanel, DeliveryNoteStatus, DeliveryReceiptPanel } from './delivery-notes'
+import {
+  DeliveryNoteApplyPanel,
+  DeliveryNoteCancel,
+  DeliveryNoteStatus,
+  DeliveryReceiptPanel,
+} from './delivery-notes'
 import { DocumentEmailPanel } from './document-email'
 import { documentLabel, StatusChip } from './documents'
 import { DunningPanel } from './dunning'
@@ -1328,6 +1333,7 @@ function DocumentActions({
   const [busy, setBusy] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
   const [receiving, setReceiving] = useState(false)
+  const [cancellingNote, setCancellingNote] = useState(false)
   const [cancelling, setCancelling] = useState<'cancel' | 'correct' | null>(null)
   const [partial, setPartial] = useState<string[] | null>(null)
   const cancellable =
@@ -1512,6 +1518,31 @@ function DocumentActions({
         <Button type="button" variant="primary" onClick={() => setFinalizing(true)}>
           {t('inv.finalize')}
         </Button>
+      ) : null}
+      {canCancel &&
+      doc.type === 'delivery_note' &&
+      (doc.status === 'finalized' || doc.status === 'sent') &&
+      !doc.deliveryNote?.billedIn &&
+      !cancellingNote ? (
+        <Button
+          type="button"
+          variant="ghost"
+          width="natural"
+          danger
+          onClick={() => setCancellingNote(true)}
+        >
+          {t('inv.cancel')}
+        </Button>
+      ) : null}
+      {cancellingNote ? (
+        <DeliveryNoteCancel
+          doc={doc}
+          onDone={(result) => {
+            setCancellingNote(false)
+            apply(result)
+          }}
+          onCancel={() => setCancellingNote(false)}
+        />
       ) : null}
       {cancellable && !cancelling ? (
         <>

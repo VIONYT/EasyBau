@@ -1,4 +1,6 @@
 import type { BillableDeliveryNote, CancelInvoiceResult, DocumentDetail } from '@easybau/schemas'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, createHarness, type Harness } from './testing/harness.js'
 
@@ -128,7 +130,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Lieferscheine (integration)', () => 
 
     // The next Lieferschein suggests what is not yet delivered.
     second = await create({ type: 'delivery_note', sourceDocumentId: contract.id })
-    expect(quantities(second)).toEqual(['60', '0'])
+    // Fugenmörtel is fully delivered: left out.
+    expect(quantities(second)).toEqual(['60'])
     const finalized = await admin.post(`/api/v1/documents/${second.id}/finalize`, {})
     expect(finalized.statusCode, finalized.body).toBe(200)
     second = finalized.json() as DocumentDetail
@@ -166,7 +169,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Lieferscheine (integration)', () => 
       '40',
       '5',
     ])
-    expect(quantities(doc)).toEqual(['40', '5', '60', '0'])
+    expect(quantities(doc)).toEqual(['40', '5', '60'])
     expect(
       (
         await admin.post(`/api/v1/documents/${draft.id}/apply-delivery-notes`, {
@@ -219,4 +222,81 @@ describe.skipIf(!process.env.DATABASE_URL)('Lieferscheine (integration)', () => 
     expect(again.statusCode, again.body).toBe(200)
     expect((await get(second.id)).deliveryNote?.billedIn?.number).toBe(again.json().number)
   })
+
+  it('cancels an unbilled Lieferschein; its quantities count as not delivered again', async () => {
+    // Billed (via the corrected invoice): no Storno.
+    const billed = await admin.post(`/api/v1/documents/${first.id}/cancel-delivery-note`, {
+      reason: 'falsch',
+    })
+    expect(billed.statusCode).toBe(409)
+    expect(billed.json().detail).toMatch(/mit Rechnung .* abgerechnet/)
+
+    const third = await create({ type: 'delivery_note', sourceDocumentId: contract.id })
+    expect(third.items.filter((i) => i.positionType === 'item')).toEqual([])
+    await admin.delete(`/api/v1/documents/${third.id}`)
+    // Fresh order position, delivered once and cancelled.
+    const ab = await create({ type: 'order_confirmation' })
+    const units = (await admin.get('/api/v1/units')).json() as { id: string; symbol: string }[]
+    await admin.post(`/api/v1/documents/${ab.id}/items`, {
+      positionType: 'item',
+      shortText: 'Silikon',
+      quantity: '10',
+      unitId: units.find((u) => u.symbol === 'm')?.id,
+      unitPriceCents: 500,
+    })
+    expect((await admin.post(`/api/v1/documents/${ab.id}/finalize`, {})).statusCode).toBe(200)
+    const note = await create({ type: 'delivery_note', sourceDocumentId: ab.id })
+    expect((await admin.post(`/api/v1/documents/${note.id}/finalize`, {})).statusCode).toBe(200)
+    expect(
+      (await admin.post(`/api/v1/documents/${note.id}/cancel-delivery-note`, { reason: 'x' }))
+        .statusCode,
+    ).toBe(400)
+    const cancelled = await admin.post(`/api/v1/documents/${note.id}/cancel-delivery-note`, {
+      reason: 'Falsche Baustelle',
+    })
+    expect(cancelled.statusCode, cancelled.body).toBe(200)
+    expect(cancelled.json()).toMatchObject({ status: 'cancelled', cancelReason: 'Falsche Baustelle' })
+    expect(
+      (await admin.post(`/api/v1/documents/${note.id}/cancel-delivery-note`, { reason: 'nochmal' }))
+        .statusCode,
+    ).toBe(409)
+    const again = await create({ type: 'delivery_note', sourceDocumentId: ab.id })
+    expect(quantities(again)).toEqual(['10'])
+    // Cancelled Lieferscheine are not offered for billing; the DB refuses to reopen them.
+    const draft = await invoiceDraft()
+    expect((await candidates(draft.id)).map((n) => n.id)).not.toContain(note.id)
+    await expect(
+      h.adminSql`update document set status = 'finalized' where id = ${note.id}`,
+    ).rejects.toThrow()
+  })
+
+  it('anonymises the receipt together with the document', async () => {
+    const key = (
+      await h.adminSql<{ key: string }[]>`
+        select a.storage_key as key from delivery_receipt r
+        join tenant_asset a on a.id = r.signature_asset_id where r.document_id = ${first.id}`
+    )[0]?.key as string
+    expect(existsSync(join(h.storageDir, 'objects', key))).toBe(true)
+    await h.adminSql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`
+      await tx`update document set document_date = '2010-03-01', finalized_at = '2010-03-01'
+               where id = ${first.id}`
+      await tx`update document_artifact set locked_until = '2016-12-31' where document_id = ${first.id}`
+    })
+    const res = await admin.post('/api/v1/retention/purge', {
+      documentIds: [first.id],
+      confirm: true,
+    })
+    expect(res.json()).toEqual({ purged: 1, failed: [] })
+    const [receipt] = await h.adminSql<{ name: string; asset: string | null }[]>`
+      select signer_name as name, signature_asset_id as asset from delivery_receipt
+      where document_id = ${first.id}`
+    expect(receipt).toEqual({ name: 'Gelöscht', asset: null })
+    const events = await h.adminSql<{ before: unknown; after: unknown }[]>`
+      select before, after from audit_event where entity = 'delivery_receipt'`
+    expect(events.length).toBeGreaterThan(0)
+    expect(events.every((e) => e.before === null && e.after === null)).toBe(true)
+    expect(existsSync(join(h.storageDir, 'objects', key))).toBe(false)
+  })
 })
+

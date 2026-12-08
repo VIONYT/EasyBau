@@ -1125,6 +1125,11 @@ const de = {
   'dn.notReceived': 'Empfang nicht auf dem Gerät bestätigt (auf Papier unterschreiben lassen).',
   'dn.billedIn': 'Abgerechnet mit Rechnung {number}',
   'dn.open': 'Noch nicht abgerechnet.',
+  'dn.cancelTitle': 'Lieferschein stornieren',
+  'dn.cancelExplain':
+    'Der Lieferschein {number} bleibt mit Nummer und PDF erhalten und wird als storniert markiert. Seine Mengen zählen nicht mehr als geliefert; abrechnen lässt er sich nicht mehr. Das lässt sich nicht rückgängig machen.',
+  'dn.cancelReason': 'Grund für das Storno',
+  'dn.cancelled': 'Storniert: {reason}',
   'dn.apply.title': 'Lieferscheine übernehmen',
   'dn.apply.hint':
     'Fertige Lieferscheine dieses Projekts werden mit ihren Positionen übernommen, je Lieferschein ein Titel. Mit dem Festschreiben gelten sie als abgerechnet, nach einem Storno wieder als offen.',

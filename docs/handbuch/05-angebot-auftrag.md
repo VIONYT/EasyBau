@@ -64,10 +64,12 @@ Nach der Beauftragung: **Neues Dokument › Auftragsbestätigung**, **Positionen
 
 ## Lieferschein
 
-**Neues Dokument › Lieferschein**, **Positionen übernehmen aus** der Auftragsbestätigung: Jede Position bekommt die Menge, die noch nicht geliefert ist (Auftrag minus fertige Lieferscheine). Die Mengen lassen sich ändern, nicht gelieferte Positionen löschen. Das PDF zeigt nur Position, Menge und Text – keine Preise und Summen.
+**Neues Dokument › Lieferschein**, **Positionen übernehmen aus** der Auftragsbestätigung: Jede Position bekommt die Menge, die noch nicht geliefert ist (Auftrag minus fertige Lieferscheine); voll gelieferte Positionen fallen weg. Die Mengen lassen sich ändern, nicht gelieferte Positionen löschen. Das PDF zeigt nur Position, Menge und Text – keine Preise und Summen.
 
 - **Fertigstellen** ohne Unterschrift: Das PDF hat eine Zeile „Ware erhalten“ zum Unterschreiben auf Papier.
 - **Unterschreiben und fertigstellen:** Die Person, die die Ware annimmt, trägt ihren Namen ein und unterschreibt auf dem Gerät. Name, Uhrzeit und Unterschrift stehen danach unveränderbar im Lieferschein und im PDF.
 
 Abgerechnet wird über die Rechnung (**Lieferscheine übernehmen**, siehe Rechnungen).
+
+**Stornieren …** (mit Grund) geht, solange der Lieferschein in keiner Rechnung steht. Er bleibt mit Nummer und PDF erhalten, seine Mengen zählen danach nicht mehr als geliefert.
 

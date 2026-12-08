@@ -1025,6 +1025,18 @@ async function suggestRestQuantities(tx: Tx, documentId: string) {
     from document_item s
     where i.document_id = ${documentId} and s.id = i.source_item_id and i.quantity is not null
       and s.quantity is not null`
+  // Fully delivered positions are left out, then titles that became empty (innermost first).
+  await tx`
+    delete from document_item
+    where document_id = ${documentId} and quantity = 0 and source_item_id is not null
+      and position_type in ('item', 'lump_sum', 'alternative', 'optional')`
+  for (;;) {
+    const removed = await tx`
+      delete from document_item t
+      where t.document_id = ${documentId} and t.position_type = 'title'
+        and not exists (select 1 from document_item c where c.parent_id = t.id)`
+    if (!removed.count) break
+  }
 }
 
 /** Copies the outline of a document (Zusammenhängend erstellen), keeping the reference per item. */
