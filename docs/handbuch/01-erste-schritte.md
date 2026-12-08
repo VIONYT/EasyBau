@@ -57,7 +57,7 @@ Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort ver
 
 - **Offene Forderungen** – offen, überfällig, angemahnt; mit **Beträge ausblenden**, wenn jemand mitliest.
 - **Eingangsrechnungen zu prüfen**
-- **Heute auf der Baustelle** – die Projekte, auf denen Sie heute eingeplant sind (Plantafel), sonst Ihre Projekte, die heute laufen; **Bericht erfassen** öffnet direkt das Bautagebuch.
+- **Heute auf der Baustelle** – die Projekte, auf denen Sie heute eingeplant sind (Plantafel), sonst Ihre Projekte, die heute laufen; **Bericht erfassen** öffnet direkt das Bautagebuch. Hat das Projekt Koordinaten und hat der Betreiber das Wetter eingeschaltet, steht darunter das Wetter des Tages (6–18 Uhr).
 - **Offene Angebote und Nachträge** und **Zuletzt bearbeitete Projekte**.
 
 Ohne Netz zeigt die Übersicht die Baustellen und Projekte vom Gerät; Beträge erscheinen erst wieder mit Verbindung.

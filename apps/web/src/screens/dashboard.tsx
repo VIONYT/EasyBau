@@ -1,4 +1,10 @@
-import type { DashboardDto, DashboardSiteDto, DashboardSum, Me } from '@easybau/schemas'
+import type {
+  DashboardDto,
+  DashboardSiteDto,
+  DashboardSum,
+  DashboardWeatherDto,
+  Me,
+} from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import { useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
@@ -40,6 +46,13 @@ export function Dashboard({ me, navigate }: { me: Me; navigate: Navigate }) {
   // Status direkt ändern (online; the offline overview only shows it).
   const canChangeStatus = me.permissions.includes('project.write') && !siteOnly
   const statuses = useStatuses()
+  const [weather, setWeather] = useState<DashboardWeatherDto['sites']>([])
+  useEffect(() => {
+    // Opt-in (WEATHER_ENABLED); only online, never cached on the device.
+    api<DashboardWeatherDto>('GET', '/api/v1/dashboard/weather')
+      .then((w) => setWeather(w.sites))
+      .catch(() => undefined)
+  }, [])
   useEffect(() => {
     const site = () => api<DashboardSiteDto>('GET', '/api/v1/dashboard/site')
     api<DashboardDto>('GET', '/api/v1/dashboard')
@@ -170,6 +183,7 @@ export function Dashboard({ me, navigate }: { me: Me; navigate: Navigate }) {
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
+                      <SiteWeather weather={weather.find((w) => w.projectId === p.id)?.weather} />
                       <SiteSpan start={p.startDate} end={p.endDate} today={data.today} />
                     </a>
                   </li>
@@ -306,6 +320,35 @@ function SiteSpan({
       <span className="site-span__track" aria-hidden="true">
         <span className="site-span__fill" style={{ width: `${share}%` }} />
       </span>
+    </span>
+  )
+}
+
+const number = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 })
+
+/** Wetter des Arbeitstags (06–18 Uhr) an der Baustelle, Daten: Deutscher Wetterdienst. */
+function SiteWeather({
+  weather,
+}: {
+  weather: DashboardWeatherDto['sites'][number]['weather'] | undefined
+}) {
+  if (!weather) return null
+  const parts = [
+    weather.condition ? t(`dash.weather.${weather.condition}` as TextKey) : '',
+    weather.minTemperature !== null && weather.maxTemperature !== null
+      ? tf('dash.weather.temp', {
+          min: number(weather.minTemperature),
+          max: number(weather.maxTemperature),
+        })
+      : '',
+    weather.precipitationMm ? `${number(weather.precipitationMm)} mm` : '',
+    weather.maxWindKmh !== null && weather.maxWindKmh >= 39
+      ? tf('dash.weather.wind', { kmh: String(weather.maxWindKmh) })
+      : '',
+  ].filter(Boolean)
+  return (
+    <span className="muted block" title={t('dash.weather.source')}>
+      {tf('dash.weather', { text: parts.join(' · ') })}
     </span>
   )
 }

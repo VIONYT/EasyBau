@@ -119,6 +119,12 @@ Danach `https://<APP_DOMAIN>` öffnen, den Code eingeben, die Firma und das erst
 
 - **Erinnerungen:** Jeden Morgen ab 6 Uhr (Europe/Berlin) erzeugt der Prozess, der die API bedient, Benachrichtigungen zu überfälligen Rechnungen und Fristen für alle Personen und verschickt die gewählten E-Mails bzw. die tägliche Zusammenfassung (einmal je Tag, mehrere API-Instanzen stimmen sich über eine Datenbank-Sperre ab). Wer API und Worker getrennt betreibt (`APP_ROLE`), braucht dafür mindestens einen Container mit `APP_ROLE=api` oder `all`.
 
+### Wetter (optional)
+
+- Standard: aus. Freischalten mit `WEATHER_ENABLED=true` in der `.env`, Stack neu starten. Der Prozess, der die API bedient, fragt dann für die heutigen Baustellen mit Koordinaten das Wetter bei `api.brightsky.dev` ab (Daten des Deutschen Wetterdienstes, frei nutzbar); der Server muss diese Adresse erreichen.
+- Nach außen gehen nur die auf zwei Nachkommastellen (ca. 1 km) gerundeten Koordinaten und das Datum, kein Projektname, keine Anschrift. Die Antwort wird eine Stunde im Speicher gehalten. Fällt der Dienst aus, fehlt nur die Wetterzeile.
+- Ein eigener Bright-Sky-Server lässt sich mit `WEATHER_URL` angeben.
+
 ### Push-Benachrichtigungen (optional)
 
 - Standard: aus. Freischalten mit `PUSH_ENABLED=true` in der `.env` (braucht `PUBLIC_URL`), Stack neu starten. Danach schaltet jede Person Push unter „Benachrichtigungen“ je Gerät ein.

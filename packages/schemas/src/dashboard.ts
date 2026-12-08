@@ -51,6 +51,22 @@ export interface DashboardDto {
   }[]
 }
 
+/** Wetter je heutiger Baustelle mit Koordinaten (opt-in, WEATHER_ENABLED). */
+export interface DashboardWeatherDto {
+  enabled: boolean
+  sites: {
+    projectId: string
+    /** null: the weather service did not answer. */
+    weather: {
+      minTemperature: number | null
+      maxTemperature: number | null
+      precipitationMm: number
+      maxWindKmh: number | null
+      condition: 'dry' | 'fog' | 'rain' | 'sleet' | 'snow' | 'hail' | 'thunderstorm' | null
+    } | null
+  }[]
+}
+
 /** Übersicht ohne Beträge (GET /dashboard/site): offline auf dem Gerät gespeichert. */
 export type DashboardSiteDto = Pick<DashboardDto, 'today' | 'recentProjects' | 'todaysSites'>
 

@@ -2736,6 +2736,30 @@
         }
       }
     },
+    "/api/v1/dashboard/weather": {
+      "get": {
+        "operationId": "getApiV1DashboardWeather",
+        "tags": [
+          "dashboard"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{id}": {
       "delete": {
         "operationId": "deleteApiV1DocumentsId",
@@ -12303,6 +12327,30 @@
                 "default": "DE",
                 "type": "string",
                 "pattern": "^[A-Z]{2}$"
+              },
+              "lat": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lon": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -16146,6 +16194,30 @@
                 "default": "DE",
                 "type": "string",
                 "pattern": "^[A-Z]{2}$"
+              },
+              "lat": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lon": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },

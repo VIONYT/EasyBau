@@ -7,6 +7,9 @@ export const projectSite = z.object({
   postalCode: optionalText(20),
   city: optionalText(100),
   countryCode: countryCode.default('DE'),
+  /** Koordinaten der Baustelle (WGS 84), von Hand oder vom Handy; für das Wetter. */
+  lat: z.number('Breitengrad als Zahl.').min(-90).max(90).nullable().optional(),
+  lon: z.number('Längengrad als Zahl.').min(-180).max(180).nullable().optional(),
 })
 
 const projectFields = {

@@ -118,6 +118,15 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * Wetter auf der Übersicht (optional, off by default): the server asks Bright Sky (DWD data) for
+   * the weather at the coordinates of today's sites (rounded to about 1 km).
+   */
+  WEATHER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  WEATHER_URL: z.url().default('https://api.brightsky.dev'),
   /** How often the mailboxes are checked, in minutes. */
   INCOMING_MAIL_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
   /**

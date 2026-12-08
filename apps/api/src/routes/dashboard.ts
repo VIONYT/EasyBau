@@ -1,8 +1,10 @@
 import type { Tx } from '@easybau/db'
+import { type WeatherDay, type WeatherRecord, weatherDay } from '@easybau/domain'
 import {
   type DashboardDto,
   type DashboardSiteDto,
   type DashboardSum,
+  type DashboardWeatherDto,
   invoiceListQuery,
   type ProjectSummary,
   type SearchHit,
@@ -285,7 +287,77 @@ async function search(tx: Tx, auth: AuthContext, q: string): Promise<SearchResul
   return { q, groups }
 }
 
-export function registerDashboardRoutes(app: FastifyInstance, services: Services) {
+const WEATHER_TTL_MS = 60 * 60 * 1000
+const weatherCache = new Map<string, { at: number; value: Promise<WeatherDay | null> }>()
+
+/**
+ * Wetter (opt-in): Bright Sky with coordinates rounded to 2 decimals (about 1 km), cached for an
+ * hour per place and day; a failing service only hides the weather.
+ */
+function siteWeather(
+  url: string,
+  fetchFn: typeof fetch,
+  lat: number,
+  lon: number,
+  today: string,
+  now: number,
+): Promise<WeatherDay | null> {
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${today}`
+  const cached = weatherCache.get(key)
+  if (cached && now - cached.at < WEATHER_TTL_MS) return cached.value
+  if (weatherCache.size > 500) weatherCache.clear()
+  const query = new URLSearchParams({
+    lat: lat.toFixed(2),
+    lon: lon.toFixed(2),
+    date: today,
+    last_date: today,
+    tz: 'Europe/Berlin',
+  })
+  const value = fetchFn(`${url.replace(/\/$/, '')}/weather?${query}`, {
+    signal: AbortSignal.timeout(5000),
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`weather ${res.status}`)
+      const body = (await res.json()) as { weather?: WeatherRecord[] }
+      return weatherDay(body.weather ?? [], today)
+    })
+    .catch(() => {
+      weatherCache.delete(key)
+      return null
+    })
+  weatherCache.set(key, { at: now, value })
+  return value
+}
+
+export function registerDashboardRoutes(
+  app: FastifyInstance,
+  services: Services,
+  weather: { weatherUrl: string | null; fetch: typeof fetch } = { weatherUrl: null, fetch },
+) {
+  app.get('/api/v1/dashboard/weather', async (request): Promise<DashboardWeatherDto> => {
+    const auth = requirePermission(request)
+    const url = weather.weatherUrl
+    if (!url) return { enabled: false, sites: [] }
+    const today = todayIn(services.now())
+    const places = await inTenant(services, auth, async (tx) => {
+      const ids = (await siteOverview(tx, auth, today)).todaysSites.map((s) => s.id)
+      return ids.length
+        ? tx<{ id: string; lat: number; lon: number }[]>`
+            select id, site_lat::float8 as lat, site_lon::float8 as lon from project
+            where id in ${tx(ids)} and site_lat is not null and site_lon is not null`
+        : []
+    })
+    return {
+      enabled: true,
+      sites: await Promise.all(
+        places.map(async (p) => ({
+          projectId: p.id,
+          weather: await siteWeather(url, weather.fetch, p.lat, p.lon, today, services.now()),
+        })),
+      ),
+    }
+  })
+
   app.get('/api/v1/dashboard', async (request): Promise<DashboardDto> => {
     const auth = requirePermission(request)
     const today = todayIn(services.now())

@@ -4,7 +4,7 @@ Alles hängt am **Projekt** (der Baustelle): Dokumente, Aufmaß, Bautagebuch, Be
 
 ## Projekt anlegen
 
-**Projekte › Neues Projekt:** Projektname, Kunde und Ort der Baustelle genügen. Unter **Weitere Angaben** folgen Anschrift der Baustelle (**Adresse des Kunden übernehmen**), Zeitraum, Status und Mitarbeitende. Die Projektnummer vergibt EasyBau automatisch.
+**Projekte › Neues Projekt:** Projektname, Kunde und Ort der Baustelle genügen. Unter **Weitere Angaben** folgen Anschrift der Baustelle (**Adresse des Kunden übernehmen**), Zeitraum, Status und Mitarbeitende. Die Projektnummer vergibt EasyBau automatisch. **Breitengrad/Längengrad** der Baustelle sind freiwillig (für das Wetter auf der Übersicht); auf der Baustelle trägt **Aktuellen Standort übernehmen** sie vom Handy ein.
 
 Die Projektliste lässt sich nach Text, **Status**, **Zeitraum** und **Mitarbeitende** („Nur meine Projekte“) filtern.
 

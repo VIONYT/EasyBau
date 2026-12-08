@@ -55,7 +55,8 @@ async function loadProject(
            to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
            json_build_object('street', p.site_street, 'streetExtra', p.site_street_extra,
                              'postalCode', p.site_postal_code, 'city', p.site_city,
-                             'countryCode', p.site_country_code) as site
+                             'countryCode', p.site_country_code,
+                             'lat', p.site_lat::float8, 'lon', p.site_lon::float8) as site
     from project p
     left join project_status s on s.id = p.status_id
     left join contact c on c.id = p.customer_id
@@ -80,6 +81,8 @@ function columnsOf(input: UpdateProjectRequest): Record<string, unknown> {
     columns.site_postal_code = input.site.postalCode ?? null
     columns.site_city = input.site.city ?? null
     columns.site_country_code = input.site.countryCode
+    if (input.site.lat !== undefined) columns.site_lat = input.site.lat
+    if (input.site.lon !== undefined) columns.site_lon = input.site.lon
   }
   return columns
 }

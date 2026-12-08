@@ -87,6 +87,8 @@ export interface ApiDeps {
         | 'SMTP_FROM'
         | 'INCOMING_MAIL_ENABLED'
         | 'PUSH_ENABLED'
+        | 'WEATHER_ENABLED'
+        | 'WEATHER_URL'
         | 'INCOMING_MAIL_INTERVAL_MINUTES'
         | 'KOSIT_URL'
         | 'KOSIT_TIMEOUT_MS'
@@ -118,6 +120,8 @@ export interface ApiDeps {
   pollMailboxes?: boolean
   /** Tests: replaces the IMAP connection. */
   mailboxConnector?: MailboxConnector
+  /** Tests: replaces the requests to the weather service. */
+  weatherFetch?: typeof fetch
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -134,6 +138,7 @@ export function buildApi({
   archive,
   pollMailboxes = false,
   mailboxConnector,
+  weatherFetch = fetch,
 }: ApiDeps): FastifyInstance {
   // Only the configured proxies may set X-Forwarded-* (default: loopback and private networks,
   // i.e. the bundled Caddy); trusting every hop made IP rate limits forgeable (security audit).
@@ -315,7 +320,10 @@ export function buildApi({
   registerPrivacyRoutes(app, services)
   registerRetentionRoutes(app, services)
   registerProjectFigureRoutes(app, services)
-  registerDashboardRoutes(app, services)
+  registerDashboardRoutes(app, services, {
+    weatherUrl: config.WEATHER_ENABLED ? (config.WEATHER_URL ?? 'https://api.brightsky.dev') : null,
+    fetch: weatherFetch,
+  })
   registerNotificationRoutes(app, services, { remind: pollMailboxes })
   registerCatalogRoutes(app, services)
   registerSettingsRoutes(app, services)
