@@ -1,4 +1,11 @@
-import type { NotificationList, SearchHit, SearchResult } from '@easybau/schemas'
+import type {
+  NotificationKind,
+  NotificationList,
+  NotificationSettings,
+  SearchHit,
+  SearchResult,
+} from '@easybau/schemas'
+import { NOTIFICATION_KINDS } from '@easybau/schemas/constants'
 import { Button } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
@@ -172,6 +179,50 @@ export function NotificationsScreen({
           ))}
         </ul>
       ) : null}
+      <EmailSettings />
     </section>
+  )
+}
+
+/** Benachrichtigungen per E-Mail: chosen per kind, off by default, only with SMTP. */
+function EmailSettings() {
+  const [settings, setSettings] = useState<NotificationSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    api<NotificationSettings>('GET', '/api/v1/notifications/settings')
+      .then(setSettings)
+      .catch((err: ApiError) => setError(err.message))
+  }, [])
+  if (!settings) return <FormError>{error}</FormError>
+  const toggle = (kind: NotificationKind, on: boolean) => {
+    setError(null)
+    const email = on ? [...settings.email, kind] : settings.email.filter((k) => k !== kind)
+    setSettings({ ...settings, email })
+    api<NotificationSettings>('PUT', '/api/v1/notifications/settings', { email })
+      .then(setSettings)
+      .catch((err: ApiError) => setError(err.message))
+  }
+  return (
+    <fieldset className="panel">
+      <legend>{t('notif.email.title')}</legend>
+      {settings.emailAvailable ? (
+        <>
+          <p className="hint">{t('notif.email.hint')}</p>
+          {NOTIFICATION_KINDS.map((kind) => (
+            <label key={kind} className="check">
+              <input
+                type="checkbox"
+                checked={settings.email.includes(kind)}
+                onChange={(e) => toggle(kind, e.target.checked)}
+              />
+              {t(`notif.kind.${kind}`)}
+            </label>
+          ))}
+        </>
+      ) : (
+        <p className="muted">{t('notif.email.unavailable')}</p>
+      )}
+      <FormError>{error}</FormError>
+    </fieldset>
   )
 }

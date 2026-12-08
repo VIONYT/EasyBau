@@ -5963,6 +5963,62 @@
         }
       }
     },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "operationId": "getApiV1NotificationsSettings",
+        "tags": [
+          "notifications"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putApiV1NotificationsSettings",
+        "tags": [
+          "notifications"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/notificationSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/project-costs/{id}": {
       "delete": {
         "operationId": "deleteApiV1ProjectCostsId",
@@ -13089,6 +13145,30 @@
         },
         "required": [
           "direction"
+        ]
+      },
+      "notificationSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "invoice_overdue",
+                "change_order_decided",
+                "report_signed",
+                "daywork_deadline",
+                "assignment_planned",
+                "incoming_invoice",
+                "report_deadline"
+              ]
+            }
+          }
+        },
+        "required": [
+          "email"
         ]
       },
       "numberSequenceRequest": {

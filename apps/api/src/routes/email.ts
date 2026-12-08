@@ -14,6 +14,7 @@ export interface QueuedEmail {
     | 'email_verify'
     | 'email_change'
     | 'security_notice'
+    | 'notification'
   to: string
   subject: string
   text: string
@@ -32,7 +33,11 @@ export interface QueuedEmail {
  * Puts a message into the outbox in the caller's transaction: it is sent only if the change
  * commits (same rule as for jobs). Replies go to the company's e-mail address if set.
  */
-export async function queueEmail(tx: Tx, auth: AuthContext, mail: QueuedEmail): Promise<string> {
+export async function queueEmail(
+  tx: Tx,
+  auth: Pick<AuthContext, 'tenantId'> & { userId: string | null },
+  mail: QueuedEmail,
+): Promise<string> {
   const [company] = await tx<
     { email: string | null }[]
   >`select email from tenant where id = current_tenant_id()`

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NOTIFICATION_KINDS } from './constants.js'
 import type { DocumentStatus, DocumentType } from './documents.js'
 import type { ProjectSummary } from './projects.js'
 
@@ -82,14 +83,18 @@ export interface SearchResult {
   groups: { kind: SearchKind; hits: SearchHit[] }[]
 }
 
-export type NotificationKind =
-  | 'invoice_overdue'
-  | 'change_order_decided'
-  | 'report_signed'
-  | 'daywork_deadline'
-  | 'assignment_planned'
-  | 'incoming_invoice'
-  | 'report_deadline'
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
+
+/** Benachrichtigungen per E-Mail: the kinds a person also gets by e-mail (default none). */
+export const notificationSettingsRequest = z.object({
+  email: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length),
+})
+
+export interface NotificationSettings {
+  /** E-mail only works with SMTP configured. */
+  emailAvailable: boolean
+  email: NotificationKind[]
+}
 
 export interface NotificationItem {
   id: string

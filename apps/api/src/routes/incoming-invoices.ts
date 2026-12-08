@@ -1,13 +1,20 @@
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type { Tx } from '@easybau/db'
-import { type CostType, incomingProblems, incomingWarnings, rateKey } from '@easybau/domain'
+import {
+  type CostType,
+  formatCents,
+  incomingProblems,
+  incomingWarnings,
+  rateKey,
+} from '@easybau/domain'
 import {
   extractPdfEinvoice,
   type IncomingEinvoice,
   IncomingEinvoiceError,
   readIncomingEinvoice,
 } from '@easybau/einvoice'
+import { germanDate } from '@easybau/exports'
 import {
   type BusinessArea,
   closeIncomingRequest,
@@ -52,6 +59,7 @@ import {
 import { ValidatorUnavailableError } from '../kosit.js'
 import { assignCreditorNumber, usableContact } from './contacts.js'
 import { contentDisposition } from './files.js'
+import { notify } from './notifications.js'
 import { todayOf } from './receivable-state.js'
 import { datevSettings } from './settings.js'
 
@@ -654,6 +662,31 @@ export async function ingestIncomingInvoice(
         on conflict (incoming_invoice_id, rate_percent) do nothing`
     }
     await storeIncomingOriginal(tx, services, auth, incomingId, { data, mime: received.mime })
+    // Everyone who reviews incoming invoices, except who uploaded it.
+    const reviewers = await tx<{ id: string }[]>`
+      select m.user_id as id from membership m join role r on r.id = m.role_id
+      where 'incoming_invoice.write' = any(r.permissions)
+        and (m.valid_until is null or m.valid_until >= current_date)
+        and m.user_id is distinct from ${auth.userId}`
+    await notify(
+      tx,
+      auth.tenantId,
+      reviewers.map((r) => r.id),
+      {
+        kind: 'incoming_invoice',
+        refId: incomingId,
+        title: `Eingangsrechnung ${[data0?.supplierName, data0?.invoiceNumber].filter(Boolean).join(' ') || filename} zu prüfen`,
+        body:
+          [
+            origin.via === 'email' ? `per E-Mail${origin.from ? ` von ${origin.from}` : ''}` : null,
+            data0?.grossCents ? `brutto ${formatCents(data0.grossCents)}` : null,
+            data0?.dueDate ? `fällig ${germanDate(data0.dueDate)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || null,
+        route: `/eingangsrechnungen/${incomingId}`,
+      },
+    )
     return incomingId
   })
 }

@@ -992,6 +992,18 @@ const de = {
   'notif.none': 'Keine Benachrichtigungen.',
   'notif.unread': 'Neu:',
   'notif.unreadShort': 'ungelesen',
+  'notif.email.title': 'Per E-Mail',
+  'notif.email.hint':
+    'Diese Benachrichtigungen bekommen Sie zusätzlich per E-Mail an Ihre Anmeldeadresse. Fristen und überfällige Rechnungen entstehen, wenn Sie die App öffnen.',
+  'notif.email.unavailable':
+    'Der E-Mail-Versand ist nicht eingerichtet. Benachrichtigungen gibt es nur hier in der App.',
+  'notif.kind.invoice_overdue': 'Rechnung überfällig',
+  'notif.kind.change_order_decided': 'Nachtrag entschieden',
+  'notif.kind.report_signed': 'Bericht unterschrieben',
+  'notif.kind.daywork_deadline': 'Regiebericht vorlegen (Frist)',
+  'notif.kind.assignment_planned': 'In der Plantafel eingeplant',
+  'notif.kind.incoming_invoice': 'Eingangsrechnung zu prüfen',
+  'notif.kind.report_deadline': 'Frist in einem Bericht',
   'fig.title': 'Kennzahlen',
   'fig.plannedHours': 'Soll-Stunden',
   'fig.fromContract': 'aus der Kalkulation von {label} und beauftragten Nachträgen.',
