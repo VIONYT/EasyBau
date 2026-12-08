@@ -2049,8 +2049,11 @@ const de = {
   'pc.notPlanned': 'nicht mehr im Soll',
   'pc.hoursShort': 'Stunden Ist / Soll',
   'pc.laborShort': 'Lohn Ist / Soll',
+  'pc.otherShort': 'Material u. a. Ist / Soll',
+  'pc.costPosition': 'Position (optional)',
+  'pc.noPosition': 'Keiner Position zugeordnet',
   'pc.positionsHint':
-    'Nur Positionen, denen Zeiten zugeordnet sind. {hours} freigegebene Stunden ohne Position.',
+    'Nur Positionen, denen Zeiten oder Kosten zugeordnet sind. {hours} freigegebene Stunden ohne Position.',
   'users.wageGroup': 'Lohngruppe',
   'users.wageGroupOf': 'Lohngruppe von {name}',
   'users.noWageGroup': 'Keine Lohngruppe',

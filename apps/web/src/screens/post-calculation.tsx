@@ -1,4 +1,9 @@
-import type { PostCalculationDto, ProjectCostDto, ProjectCostRequest } from '@easybau/schemas'
+import type {
+  PostCalculationDto,
+  ProjectCostDto,
+  ProjectCostRequest,
+  TimePosition,
+} from '@easybau/schemas'
 import { Button, DataTable, formatEuroInput, MoneyField } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
@@ -33,6 +38,12 @@ export function PostCalculationPanel({
       .catch((err: ApiError) => setError(err.message))
   }, [projectId])
   useEffect(reload, [reload])
+  const [positions, setPositions] = useState<TimePosition[]>([])
+  useEffect(() => {
+    api<TimePosition[]>('GET', `/api/v1/projects/${projectId}/time-positions`)
+      .then(setPositions)
+      .catch(() => undefined)
+  }, [projectId])
   if (error && !data) return <FormError>{error}</FormError>
   if (!data) return null
 
@@ -145,6 +156,12 @@ export function PostCalculationPanel({
                 numeric: true,
                 cell: (p) => `${money(p.actualLaborCents)} / ${money(p.plannedLaborCents)}`,
               },
+              {
+                key: 'other',
+                header: t('pc.otherShort'),
+                numeric: true,
+                cell: (p) => `${money(p.actualOtherCents)} / ${money(p.plannedOtherCents)}`,
+              },
             ]}
           />
           <p className="hint">
@@ -163,6 +180,7 @@ export function PostCalculationPanel({
               <li key={c.id}>
                 <CostForm
                   projectId={projectId}
+                  positions={positions}
                   cost={c}
                   onSaved={() => {
                     setEditing(null)
@@ -178,7 +196,14 @@ export function PostCalculationPanel({
                   <strong>{c.description}</strong>
                   <br />
                   <span className="muted">
-                    {`${formatDateTime(c.costDate, 'date')} · ${t(`in.cost.${c.costType}` as TextKey)} · ${c.createdBy}`}
+                    {[
+                      formatDateTime(c.costDate, 'date'),
+                      t(`in.cost.${c.costType}` as TextKey),
+                      positionLabel(positions.find((p) => p.id === c.documentItemId)),
+                      c.createdBy,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 </span>
                 <span className="actions">
@@ -212,20 +237,27 @@ export function PostCalculationPanel({
       ) : (
         <p className="muted">{t('pc.noCosts')}</p>
       )}
-      {canWrite ? <CostForm projectId={projectId} onSaved={reload} onError={setError} /> : null}
+      {canWrite ? (
+        <CostForm projectId={projectId} positions={positions} onSaved={reload} onError={setError} />
+      ) : null}
     </section>
   )
 }
 
 /** New costs, or with `cost` change existing ones. */
+const positionLabel = (p: TimePosition | undefined) =>
+  p ? [p.oz, p.shortText].filter(Boolean).join(' ') : ''
+
 function CostForm({
   projectId,
+  positions,
   cost,
   onSaved,
   onCancel,
   onError,
 }: {
   projectId: string
+  positions: TimePosition[]
   cost?: ProjectCostDto
   onSaved: () => void
   onCancel?: () => void
@@ -238,6 +270,7 @@ function CostForm({
   )
   const [description, setDescription] = useState(cost?.description ?? '')
   const [amount, setAmount] = useState(cost ? formatEuroInput(cost.netCents) : '')
+  const [itemId, setItemId] = useState(cost?.documentItemId ?? '')
   const [busy, setBusy] = useState(false)
   const cents = parseEuro(amount)
   const valid = cents !== null && Number.isFinite(cents) && cents !== 0 && description.trim() !== ''
@@ -256,11 +289,13 @@ function CostForm({
             costType,
             description: description.trim(),
             netCents: cents as number,
+            documentItemId: itemId || null,
           } satisfies ProjectCostRequest
           if (cost) await api('PATCH', `/api/v1/project-costs/${cost.id}`, body)
           else await api('POST', `/api/v1/projects/${projectId}/costs`, body)
           setDescription('')
           setAmount('')
+          setItemId('')
           onSaved()
         } catch (err) {
           onError((err as ApiError).message)
@@ -313,6 +348,24 @@ function CostForm({
           invalid={Number.isNaN(cents)}
         />
       </div>
+      {positions.length ? (
+        <div className="field">
+          <label htmlFor={`${id}-position`}>{t('pc.costPosition')}</label>
+          <select
+            id={`${id}-position`}
+            className="select"
+            value={itemId}
+            onChange={(e) => setItemId(e.target.value)}
+          >
+            <option value="">{t('pc.noPosition')}</option>
+            {positions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {positionLabel(p)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
       <div className="actions">
         <Button type="submit" width="natural" disabled={!valid || busy}>
           {cost ? t('common.save') : t('pc.add')}

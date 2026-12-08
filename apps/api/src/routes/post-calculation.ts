@@ -18,6 +18,7 @@ import {
 import { HttpError, notFound, parse } from '../http.js'
 import { plannedPositions } from './documents.js'
 import { loadProjectFigures, plannedDocuments } from './project-figures.js'
+import { timePositions } from './time-entries.js'
 
 /**
  * Nachkalkulation (Entscheidung Nutzer): per project and cost kind, Soll from the Soll documents (like
@@ -28,7 +29,8 @@ import { loadProjectFigures, plannedDocuments } from './project-figures.js'
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
 const COST_COLUMNS = (tx: Tx) => tx`
   c.id, to_char(c.cost_date, 'YYYY-MM-DD') as "costDate", c.cost_type as "costType",
-  c.description, c.net_cents::float8 as "netCents", u.display_name as "createdBy"`
+  c.description, c.net_cents::float8 as "netCents", c.document_item_id as "documentItemId",
+  u.display_name as "createdBy"`
 
 function requireCostWrite(request: Parameters<typeof requirePermission>[0]): AuthContext {
   const auth = requirePermission(request, 'price.view')
@@ -41,6 +43,14 @@ async function writableProject(tx: Tx, auth: AuthContext, projectId: string) {
   const project = await requireVisibleProject(tx, auth, projectId)
   if (project.archived)
     throw new HttpError(409, 'Das Projekt ist archiviert. Bitte zuerst wiederherstellen.')
+}
+
+/** Only positions of the fertige AB and beauftragte Nachträge, like for times (0060). */
+async function checkPosition(tx: Tx, projectId: string, itemId: string | null | undefined) {
+  if (itemId && !(await timePositions(tx, projectId)).some((p) => p.id === itemId))
+    throw new HttpError(400, 'Diese Position gehört nicht zum Auftrag des Projekts.', {
+      documentItemId: 'Unbekannte Position',
+    })
 }
 
 async function costOf(tx: Tx, id: string) {
@@ -77,8 +87,8 @@ async function loadPostCalculation(
     select round(coalesce(sum(minutes), 0) / 60.0, 2)::text as hours
     from time_entry where project_id = ${projectId} and approved_at is null`
   const incoming = auth.permissions.has('incoming_invoice.read')
-    ? await tx<{ kind: CostKind; net: string }[]>`
-        select a.cost_type as kind,
+    ? await tx<{ kind: CostKind; net: string; itemId: string | null }[]>`
+        select a.cost_type as kind, a.document_item_id as "itemId",
                (case when i.document_kind = 'credit_note' then -a.net_cents else a.net_cents end)::text as net
         from incoming_invoice_allocation a join incoming_invoice i on i.id = a.incoming_invoice_id
         where a.project_id = ${projectId} and i.status = 'confirmed'`
@@ -99,11 +109,13 @@ async function loadPostCalculation(
         kind: c.kind,
         netCents: BigInt(c.net),
         source: 'incoming' as const,
+        itemId: c.itemId,
       })),
       ...costs.map((c) => ({
         kind: c.costType,
         netCents: BigInt(c.netCents),
         source: 'manual' as const,
+        itemId: c.documentItemId,
       })),
     ],
     plannedRevenueCents:
@@ -153,6 +165,8 @@ async function loadPostCalculation(
       actualHours: p.actualHours,
       plannedLaborCents: n(p.plannedLaborCents),
       actualLaborCents: n(p.actualLaborCents),
+      plannedOtherCents: n(p.plannedOtherCents),
+      actualOtherCents: n(p.actualOtherCents),
     })),
     unassignedHours: result.unassignedHours,
   }
@@ -174,6 +188,7 @@ export function registerPostCalculationRoutes(app: FastifyInstance, services: Se
     const input = parse(projectCostRequest, request.body)
     const cost = await inTenant(services, auth, async (tx) => {
       await writableProject(tx, auth, id)
+      await checkPosition(tx, id, input.documentItemId)
       const [row] = await tx<{ id: string }[]>`
         insert into project_cost ${tx({
           tenant_id: auth.tenantId,
@@ -182,6 +197,7 @@ export function registerPostCalculationRoutes(app: FastifyInstance, services: Se
           cost_type: input.costType,
           description: input.description,
           net_cents: input.netCents,
+          document_item_id: input.documentItemId ?? null,
           created_by: auth.userId,
         })} returning id`
       return costOf(tx, row?.id as string)
@@ -195,12 +211,15 @@ export function registerPostCalculationRoutes(app: FastifyInstance, services: Se
     const { id } = parse(idParam, request.params)
     const input = parse(projectCostPatch, request.body)
     const cost = await inTenant(services, auth, async (tx) => {
-      await writableProject(tx, auth, (await costOf(tx, id)).projectId)
+      const { projectId } = await costOf(tx, id)
+      await writableProject(tx, auth, projectId)
+      await checkPosition(tx, projectId, input.documentItemId)
       const changes = {
         ...(input.costDate ? { cost_date: input.costDate } : {}),
         ...(input.costType ? { cost_type: input.costType } : {}),
         ...(input.description ? { description: input.description } : {}),
         ...(input.netCents ? { net_cents: input.netCents } : {}),
+        ...(input.documentItemId !== undefined ? { document_item_id: input.documentItemId } : {}),
       }
       if (Object.keys(changes).length)
         await tx`update project_cost set ${tx(changes)} where id = ${id}`

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isoDate, text } from './common.js'
+import { id, isoDate, text } from './common.js'
 import { COST_TYPES } from './constants.js'
 import type { CostType } from './incoming.js'
 import type { ProjectFiguresDto } from './projects.js'
@@ -14,6 +14,8 @@ export const projectCostRequest = z.object({
     .int('Betrag in Cent erwartet.')
     .refine((v) => v !== 0, 'Der Betrag darf nicht 0 sein.')
     .refine((v) => Math.abs(v) <= 10_000_000_000, 'Der Betrag ist zu groß.'),
+  /** Contract position the cost belongs to (optional, Nachkalkulation je Position). */
+  documentItemId: id.nullable().optional(),
 })
 export type ProjectCostRequest = z.infer<typeof projectCostRequest>
 export const projectCostPatch = projectCostRequest.partial()
@@ -24,6 +26,7 @@ export interface ProjectCostDto {
   costType: CostType
   description: string
   netCents: number
+  documentItemId: string | null
   createdBy: string
 }
 
@@ -51,7 +54,7 @@ export interface PostCalculationDto {
   plannedContributionCents: number | null
   actualContributionCents: number
   costs: ProjectCostDto[]
-  /** Positions with assigned times: Soll vs Ist hours and labor. */
+  /** Positions with assigned times or costs: Soll vs Ist hours, labor and other costs. */
   positions: {
     id: string
     oz: string | null
@@ -62,6 +65,10 @@ export interface PostCalculationDto {
     actualHours: string
     plannedLaborCents: number
     actualLaborCents: number
+    /** Material, equipment, subcontract and other costs of the Kalkulation. */
+    plannedOtherCents: number
+    /** Incoming invoices and costs by hand assigned to the position. */
+    actualOtherCents: number
   }[]
   /** Approved hours without a position. */
   unassignedHours: string

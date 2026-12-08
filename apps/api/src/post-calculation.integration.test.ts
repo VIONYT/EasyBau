@@ -234,6 +234,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
         actualHours: '2.00',
         plannedLaborCents: 40_000,
         actualLaborCents: 6_000,
+        plannedOtherCents: 15_000,
+        actualOtherCents: 0,
       },
     ])
 
@@ -243,6 +245,71 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachkalkulation (integration)', () =
     expect(body.positions[0]).toMatchObject({ actualHours: '0.00', actualLaborCents: 0 })
     expect(body.timesCents).toBe(9_000)
     await office.patch(`/api/v1/users/${workerId}`, { wageGroupId: ownWageGroupId })
+  })
+
+  it('assigns incoming invoices and manual costs to a position', async () => {
+    const positions = (await office.get(`/api/v1/projects/${projectId}/time-positions`)).json()
+    const wallId = positions[0].id as string
+    // A position of the quote is not part of the contract.
+    const wrong = await office.post(`/api/v1/projects/${projectId}/costs`, {
+      costDate: '2026-12-08',
+      costType: 'material',
+      description: 'Farbe',
+      netCents: 3_000,
+      documentItemId: quoteWallId,
+    })
+    expect(wrong.statusCode).toBe(400)
+    const cost = await office.post(`/api/v1/projects/${projectId}/costs`, {
+      costDate: '2026-12-08',
+      costType: 'material',
+      description: 'Farbe',
+      netCents: 3_000,
+      documentItemId: wallId,
+    })
+    expect(cost.json()).toMatchObject({ documentItemId: wallId })
+
+    const pdf = await office.upload(
+      '/api/v1/incoming-invoices?filename=farbe.pdf',
+      Buffer.from('%PDF-1.4\n%Rechnung Farbe\n'),
+    )
+    const allocation = {
+      projectId,
+      costType: 'material',
+      ratePercent: '19',
+      netCents: 10_000,
+    }
+    const fields = {
+      supplierName: 'Farbenhandel',
+      invoiceNumber: 'F-1',
+      invoiceDate: '2026-12-08',
+      netCents: 10_000,
+      taxCents: 1_900,
+      grossCents: 11_900,
+      taxLines: [{ ratePercent: '19', netCents: 10_000, taxCents: 1_900 }],
+    }
+    const bad = await office.patch(
+      `/api/v1/incoming-invoices/${pdf.json().id}`,
+      { ...fields, allocations: [{ ...allocation, documentItemId: quoteWallId }] },
+      { 'if-match': pdf.headers.etag as string },
+    )
+    expect(bad.statusCode).toBe(422)
+    const done = await office.patch(
+      `/api/v1/incoming-invoices/${pdf.json().id}`,
+      { ...fields, allocations: [{ ...allocation, documentItemId: wallId }] },
+      { 'if-match': pdf.headers.etag as string },
+    )
+    expect(done.json().allocations[0]).toMatchObject({ documentItemId: wallId })
+    expect(
+      (await office.post(`/api/v1/incoming-invoices/${pdf.json().id}/confirm`, {})).json(),
+    ).toMatchObject({ status: 'confirmed' })
+
+    const body = (await result()).body
+    expect(body.positions[0]).toMatchObject({
+      id: wallId,
+      plannedOtherCents: 15_000,
+      actualOtherCents: 13_000,
+    })
+    await office.delete(`/api/v1/project-costs/${cost.json().id}`)
   })
 
   it('changes and deletes manual costs, hidden without price.view', async () => {

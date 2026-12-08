@@ -50,6 +50,8 @@ export const incomingAllocationInput = z.object({
   description: optionalText(500),
   /** Kostenzuweisung je Rechnungsposition: line id of the e-invoice (BT-126). */
   lineId: optionalText(100),
+  /** Nachkalkulation je Position: contract position of the project (optional). */
+  documentItemId: id.nullable().optional(),
 })
 export type IncomingAllocationInput = z.infer<typeof incomingAllocationInput>
 
@@ -196,6 +198,7 @@ export interface IncomingAllocation {
   netCents: number
   description: string | null
   lineId: string | null
+  documentItemId: string | null
 }
 
 export interface IncomingRequirement {

@@ -41,7 +41,7 @@ Mit dem Recht, Preise zu sehen, steht unter den Kennzahlen die **Nachkalkulation
 - **Eingangsrechnungen:** bestätigte Kostenzuweisungen auf das Projekt.
 - **Erfasste Kosten:** Kosten ohne Eingangsrechnung (eigene Maschinen, Barbelege, Entsorgung) – mit dem Recht, Projekte zu bearbeiten, unter **Kosten erfassen**; Gutschriften mit Minus. **Bearbeiten** ändert Datum, Art, Beschreibung und Betrag.
 
-**Je Position:** Ist der Auftrag fertiggestellt, lassen sich Zeiten beim Erfassen einer Position des Auftrags (oder eines beauftragten Nachtrags) zuordnen. Die Tabelle **Je Position** zeigt für diese Positionen Stunden und Lohn im Ist gegen das Soll aus der Kalkulation; darunter steht, wie viele freigegebene Stunden keiner Position zugeordnet sind.
+**Je Position:** Ist der Auftrag fertiggestellt, lassen sich Zeiten beim Erfassen einer Position des Auftrags (oder eines beauftragten Nachtrags) zuordnen. Die Tabelle **Je Position** zeigt für diese Positionen Stunden und Lohn im Ist gegen das Soll aus der Kalkulation; darunter steht, wie viele freigegebene Stunden keiner Position zugeordnet sind. Ebenso lassen sich **erfasste Kosten** und die **Zuweisungen einer Eingangsrechnung** (bei Zuweisung auf ein Projekt) einer Position zuordnen; die Spalte **Material u. a.** zeigt dann diese Kosten gegen Material, Geräte, Fremdleistung und Sonstiges aus der Kalkulation (Kosten der Art Lohn zählen zum Lohn der Position).
 
 Positionen ohne Kalkulation gehen mit ihrem Verkaufspreis ins Soll und stehen in einer eigenen Zeile. Der **Deckungsbeitrag** ist im Soll Auftragssumme minus Soll-Kosten, im Ist abgerechnet minus Ist-Kosten (alles netto).
 

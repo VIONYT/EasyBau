@@ -102,6 +102,8 @@ describe('postCalculation', () => {
         actualHours: '5.00',
         plannedLaborCents: 20000n,
         actualLaborCents: 20000n,
+        plannedOtherCents: 0n,
+        actualOtherCents: 0n,
       },
       {
         id: 'b',
@@ -110,6 +112,8 @@ describe('postCalculation', () => {
         actualHours: '0.50',
         plannedLaborCents: 0n,
         actualLaborCents: 0n,
+        plannedOtherCents: 0n,
+        actualOtherCents: 0n,
       },
       {
         id: 'gone',
@@ -118,8 +122,47 @@ describe('postCalculation', () => {
         actualHours: '1.00',
         plannedLaborCents: 0n,
         actualLaborCents: 3000n,
+        plannedOtherCents: 0n,
+        actualOtherCents: 0n,
       },
     ])
     expect(result.unassignedHours).toBe('0.75')
+  })
+
+  it('adds assigned costs to their position', () => {
+    const calc = calculateItem({
+      quantity: '10',
+      costLines: [
+        { kind: 'labor', quantity: '0.5', unit: 'Std', unitCostCents: 4000 },
+        { kind: 'material', quantity: '2', unit: 'kg', unitCostCents: 150 },
+      ],
+    })
+    const result = postCalculation({
+      planned: [
+        { id: 'a', byKind: calc.byKind, totalCents: calc.totalCents, laborHours: calc.laborHours },
+      ],
+      times: [],
+      costs: [
+        { kind: 'material', netCents: 2500n, source: 'incoming', itemId: 'a' },
+        { kind: 'material', netCents: -500n, source: 'manual', itemId: 'a' },
+        { kind: 'labor', netCents: 1000n, source: 'incoming', itemId: 'a' },
+        { kind: 'equipment', netCents: 700n, source: 'manual' },
+      ],
+      plannedRevenueCents: null,
+      billedNetCents: 0n,
+    })
+    expect(result.positions).toEqual([
+      {
+        id: 'a',
+        planned: true,
+        plannedHours: '5.00',
+        actualHours: '0.00',
+        plannedLaborCents: 20000n,
+        actualLaborCents: 1000n,
+        plannedOtherCents: 3000n,
+        actualOtherCents: 2000n,
+      },
+    ])
+    expect(result.unassignedHours).toBe('0.00')
   })
 })

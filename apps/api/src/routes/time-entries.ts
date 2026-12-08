@@ -170,7 +170,13 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
 
   app.get('/api/v1/projects/:id/time-positions', async (request): Promise<TimePosition[]> => {
     const auth = requireAuth(request)
-    if (!canTime(auth)) throw forbidden()
+    // Also for assigning incoming invoices and costs to a position (Nachkalkulation).
+    if (
+      !canTime(auth) &&
+      !auth.permissions.has('incoming_invoice.write') &&
+      !auth.permissions.has('price.view')
+    )
+      throw forbidden()
     const { id } = parse(idParam, request.params)
     return inTenant(services, auth, async (tx) => {
       await requireVisibleProject(tx, auth, id)
