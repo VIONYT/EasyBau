@@ -1324,6 +1324,14 @@ const de = {
   'c.newMaterial': 'Neues Material',
   'c.empty': 'Noch keine Einträge.',
   'c.image': 'Bild',
+  'c.priceHistory': 'Preisverlauf',
+  'c.priceHistoryEmpty': 'Noch keine Preise gespeichert.',
+  'c.priceSince': 'Ab',
+  'c.costShort': 'EK',
+  'c.priceShort': 'VK',
+  'c.priceSource.manual': 'Von Hand',
+  'c.priceSource.csv': 'CSV-Import',
+  'c.priceSource.datanorm': 'DATANORM',
   'c.imageHint':
     'PNG, JPEG oder WebP bis 2 MB. Nur hier in den Stammdaten sichtbar, nicht im Dokument.',
   'c.imageRemove': 'Bild entfernen',
@@ -1911,7 +1919,7 @@ const de = {
   'cc.import': 'CSV importieren',
   'cc.importTitle': 'Stammdaten aus CSV importieren',
   'cc.importHint':
-    'Spalten wie im Export (Art, Ordner, Artikelnummer, Hersteller, EAN, Kurztext, Langtext, Einheit, EK, Zuschlag %, VK, Gebindeinhalt). Kurztext und Einheit sind Pflicht. Kalkulationen (Bestandteile) werden nicht übernommen.',
+    'Spalten wie im Export (Art, Ordner, Artikelnummer, Hersteller, EAN, Kurztext, Langtext, Einheit, EK, Zuschlag %, VK, Gebindeinhalt, Kostenart, Menge, Lohngruppe). Kurztext und Einheit sind Pflicht. Unterordner als „Fliesen > Wand“. Die Kalkulation steht in Zeilen mit Art „Bestandteil“ direkt unter ihrem Eintrag und ersetzt beim Aktualisieren die vorhandene Kalkulation. Archivierte Einträge werden nicht neu angelegt.',
   'cc.file': 'CSV-Datei',
   'cc.update':
     'Vorhandene Einträge (gleiche Artikelnummer bzw. Kurztext und Einheit) aktualisieren',

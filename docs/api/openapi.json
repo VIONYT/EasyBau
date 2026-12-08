@@ -1931,6 +1931,40 @@
         }
       }
     },
+    "/api/v1/catalog/items/{id}/prices": {
+      "get": {
+        "operationId": "getApiV1CatalogItemsIdPrices",
+        "tags": [
+          "catalog"
+        ],
+        "description": "Recht: `catalog.read`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog/items/from-supplier": {
       "post": {
         "operationId": "postApiV1CatalogItemsFromSupplier",

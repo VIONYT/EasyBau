@@ -25,6 +25,7 @@ import {
 import {
   type CatalogFolder,
   type CatalogItem,
+  type CatalogPriceChange,
   catalogFolderRequest,
   catalogListQuery,
   createCatalogItemRequest,
@@ -550,6 +551,23 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
     return forViewer(item, auth)
   })
 
+  /** Preisverlauf (migration 0065): newest first; EK only for roles with price.view. */
+  app.get('/api/v1/catalog/items/:id/prices', async (request): Promise<CatalogPriceChange[]> => {
+    const auth = requirePermission(request, 'catalog.read')
+    const { id } = parse(idParam, request.params)
+    const prices = auth.permissions.has('price.view')
+    return inTenant(services, auth, async (tx) => {
+      const [item] = await tx`select 1 from catalog_item where id = ${id}`
+      if (!item) throw notFound('Der Eintrag')
+      const rows = await tx<(Omit<CatalogPriceChange, 'costCents'> & { costCents: number })[]>`
+        select ${ISO(tx, 'c.changed_at')} as "changedAt", u.display_name as "changedBy", c.source,
+               c.cost_cents::float8 as "costCents", c.price_cents::float8 as "priceCents"
+        from catalog_price_change c left join app_user u on u.id = c.changed_by
+        where c.catalog_item_id = ${id} order by c.changed_at desc, c.id desc limit 100`
+      return rows.map((r) => ({ ...r, costCents: prices ? r.costCents : null }))
+    })
+  })
+
   app.post('/api/v1/catalog/items', async (request, reply) => {
     const auth = requirePermission(request, 'catalog.write')
     const input = parse(createCatalogItemRequest, request.body)
@@ -874,6 +892,7 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
           unitId: `Die Einheit „${article.unitRaw ?? ''}“ ist unbekannt. Bitte eine Einheit wählen.`,
         })
       }
+      await tx`select set_config('app.price_source', 'datanorm', true)`
       const id = await saveItem(tx, auth, 'material', {
         folderId: input.folderId ?? null,
         shortText: article.shortText,

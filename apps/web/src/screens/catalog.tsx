@@ -1,6 +1,7 @@
 import type {
   CatalogFolder,
   CatalogItem,
+  CatalogPriceChange,
   ImportResult,
   Me,
   SupplierArticle,
@@ -8,7 +9,7 @@ import type {
   UnitSummary,
 } from '@easybau/schemas'
 import { COST_KINDS } from '@easybau/schemas/constants'
-import { Button, buttonClass } from '@easybau/ui'
+import { Button, buttonClass, DataTable } from '@easybau/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, uploadFile } from '../api'
 import {
@@ -624,7 +625,68 @@ function ItemForm({
           {t('common.cancel')}
         </Button>
       </div>
+      {item ? <PriceHistory itemId={item.id} /> : null}
     </div>
+  )
+}
+
+/** Preisverlauf (migration 0065): loaded when opened; EK only with price.view (null otherwise). */
+function PriceHistory({ itemId }: { itemId: string }) {
+  const [rows, setRows] = useState<CatalogPriceChange[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => {
+    if (rows) return
+    api<CatalogPriceChange[]>('GET', `/api/v1/catalog/items/${itemId}/prices`)
+      .then(setRows)
+      .catch((err: ApiError) => setError(err.message))
+  }
+  const withCost = rows?.some((r) => r.costCents !== null) ?? false
+  return (
+    <details className="price-history" onToggle={(e) => e.currentTarget.open && load()}>
+      <summary>{t('c.priceHistory')}</summary>
+      <FormError>{error}</FormError>
+      {rows ? (
+        <DataTable
+          caption={t('c.priceHistory')}
+          rows={rows}
+          rowKey={(r) => `${r.changedAt}|${r.priceCents}|${r.costCents}`}
+          empty={<p className="muted">{t('c.priceHistoryEmpty')}</p>}
+          columns={[
+            {
+              key: 'at',
+              header: t('c.priceSince'),
+              rowHeader: true,
+              cell: (r) => (
+                <>
+                  {formatDateTime(r.changedAt, 'date')}
+                  <span className="hint">
+                    {[t(`c.priceSource.${r.source}` as TextKey), r.changedBy]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </>
+              ),
+            },
+            ...(withCost
+              ? [
+                  {
+                    key: 'cost',
+                    header: t('c.costShort'),
+                    numeric: true,
+                    cell: (r: CatalogPriceChange) => formatCents(r.costCents ?? 0),
+                  },
+                ]
+              : []),
+            {
+              key: 'price',
+              header: t('c.priceShort'),
+              numeric: true,
+              cell: (r) => formatCents(r.priceCents),
+            },
+          ]}
+        />
+      ) : null}
+    </details>
   )
 }
 

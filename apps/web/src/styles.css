@@ -373,6 +373,16 @@ legend {
   border-radius: var(--radius);
 }
 
+.price-history {
+  margin-top: var(--space-4);
+}
+
+.price-history .hint {
+  display: block;
+  margin: 0;
+  font-weight: 400;
+}
+
 .version-diff {
   margin-top: var(--space-4);
 }

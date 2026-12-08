@@ -44,7 +44,8 @@ Festgeschriebene Belege selbst behalten ihre Empfängerdaten unverändert (GoBD)
   2. die Rabattdatei (`DATANORM.RAB`) **in diesen Katalog** importieren. Enthält sie keine Rabatte (0 %, wie bei vielen Herstellern – Ihre Konditionen sind individuell), tragen Sie Ihre Rabatte je Rabattgruppe unter **Bearbeiten** ein; eigene Werte werden von der Datei nie mit 0 % überschrieben,
   3. die Warengruppendatei (`DATANORM.WRG`) können Sie weglassen.
 - **Bild:** Unter **Bearbeiten** lässt sich ein Bild (PNG, JPEG oder WebP bis 2 MB) hochladen, z. B. ein Produktfoto. Es erscheint nur in den Stammdaten als Vorschau, nicht im Angebot oder in der Rechnung.
-- **CSV importieren / exportieren** für Preislisten.
+- **CSV importieren / exportieren** für Preislisten und ganze Leistungskataloge: Unterordner stehen in der Spalte **Ordner** als `Fliesen > Wand` (fehlende Ordner legt der Import an). Die **Kalkulation** einer Leistung folgt in eigenen Zeilen mit Art **Bestandteil** direkt darunter (Spalten **Kostenart** – Lohn, Material, Gerät, Fremdleistung, Sonstiges –, **Menge**, **Einheit**, **EK**, **Zuschlag %**, **Lohngruppe** wie in den Einstellungen; Beschreibung im **Kurztext**). Mit „Vorhandene Einträge aktualisieren“ ersetzen diese Zeilen die bisherige Kalkulation; eine Zeile ohne Bestandteile ändert die Preise eines kalkulierten Eintrags nicht. Bestandteile exportiert und importiert nur, wer Einkaufspreise sehen darf. Am einfachsten exportieren Sie einmal und nutzen die Datei als Vorlage.
+- **Preisverlauf:** Unter **Bearbeiten › Preisverlauf** steht jede Änderung von EK und VK mit Datum, Quelle (von Hand, CSV-Import, DATANORM) und Person.
 - Aus einem Angebot heraus: **In Stammdaten speichern** übernimmt eine gut kalkulierte Position mit ihrer Kalkulation.
 
 Im Leistungsverzeichnis fügen Sie Stammdaten mit **+ Aus Stammdaten** ein.

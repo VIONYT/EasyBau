@@ -216,6 +216,10 @@ export const CATALOG_CSV_COLUMNS = [
   'Zuschlag %',
   'VK',
   'Gebindeinhalt',
+  // Bestandteil rows (Art „Bestandteil“) below a Leistung/Material: its Kalkulation.
+  'Kostenart',
+  'Menge',
+  'Lohngruppe',
 ] as const
 
 export const catalogExportQuery = z.object({ kind: z.enum(CATALOG_KINDS).optional() })
@@ -231,6 +235,16 @@ export const importCatalogCsvRequest = z.object({
   /** Same Artikelnummer (or Kurztext + Einheit): update texts and prices instead of skipping. */
   updateExisting: z.boolean().default(false),
 })
+
+/** Preisverlauf: EK/VK of a catalog item from a point in time on. */
+export interface CatalogPriceChange {
+  changedAt: string
+  changedBy: string | null
+  source: 'manual' | 'csv' | 'datanorm'
+  /** null for roles without price.view. */
+  costCents: number | null
+  priceCents: number
+}
 
 export interface CatalogImportRow {
   /** Line in the file (header = 1). */
