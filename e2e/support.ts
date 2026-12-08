@@ -93,7 +93,7 @@ export const SUPPLIER_XRECHNUNG = `<?xml version="1.0" encoding="UTF-8"?>
   <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
   <cbc:ID>HS-2026-0815</cbc:ID>
   <cbc:IssueDate>2026-11-02</cbc:IssueDate>
-  <cbc:DueDate>2026-12-02</cbc:DueDate>
+  <cbc:DueDate>${new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)}</cbc:DueDate>
   <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
   <cbc:BuyerReference>Lindenweg</cbc:BuyerReference>
