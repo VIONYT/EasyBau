@@ -204,6 +204,14 @@ function ItemList({
         <ul className="list">
           {items.map((item) => (
             <li key={item.id} className="list-row">
+              {item.imageAssetId ? (
+                <img
+                  className="catalog-thumb"
+                  src={`/api/v1/assets/${item.imageAssetId}`}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : null}
               <span>
                 <strong>{item.shortText}</strong>
                 {item.source === 'datanorm' ? (
@@ -263,6 +271,55 @@ interface ComponentInput {
   cost: string
   markup: string
   wageGroupId?: string | null
+}
+
+/** Bild an Stammdaten: shown in the catalog only, never in documents. */
+function ItemImage({ item }: { item: CatalogItem }) {
+  const [assetId, setAssetId] = useState(item.imageAssetId)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (action: () => Promise<CatalogItem>) => {
+    setError(null)
+    try {
+      setAssetId((await action()).imageAssetId)
+    } catch (err) {
+      setError((err as ApiError).message)
+    }
+  }
+  return (
+    <div className="field">
+      <label htmlFor="ci-image">{t('c.image')}</label>
+      {assetId ? (
+        <img className="catalog-image" src={`/api/v1/assets/${assetId}`} alt={item.shortText} />
+      ) : null}
+      <input
+        id="ci-image"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) {
+            void run(() => uploadFile<CatalogItem>(`/api/v1/catalog/items/${item.id}/image`, file))
+          }
+        }}
+      />
+      <p className="hint">{t('c.imageHint')}</p>
+      {assetId ? (
+        <Button
+          type="button"
+          variant="ghost"
+          width="natural"
+          size="small"
+          onClick={() =>
+            run(() => api<CatalogItem>('DELETE', `/api/v1/catalog/items/${item.id}/image`))
+          }
+        >
+          {t('c.imageRemove')}
+        </Button>
+      ) : null}
+      <FormError>{error}</FormError>
+    </div>
+  )
 }
 
 function ItemForm({
@@ -379,6 +436,7 @@ function ItemForm({
         {item ? t('common.edit') : kind === 'service' ? t('c.newService') : t('c.newMaterial')}
       </h2>
       {input('shortText', t('c.shortText'))}
+      {item ? <ItemImage item={item} /> : null}
       <div className="field">
         <label htmlFor="ci-longText">{t('c.longText')}</label>
         <textarea

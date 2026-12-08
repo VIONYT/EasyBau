@@ -1865,6 +1865,72 @@
         }
       }
     },
+    "/api/v1/catalog/items/{id}/image": {
+      "delete": {
+        "operationId": "deleteApiV1CatalogItemsIdImage",
+        "tags": [
+          "catalog"
+        ],
+        "description": "Recht: `catalog.write`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postApiV1CatalogItemsIdImage",
+        "tags": [
+          "catalog"
+        ],
+        "description": "Recht: `catalog.write`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog/items/from-supplier": {
       "post": {
         "operationId": "postApiV1CatalogItemsFromSupplier",
@@ -2860,6 +2926,40 @@
           "invoices"
         ],
         "description": "Recht: `document.cancel`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/compare": {
+      "get": {
+        "operationId": "getApiV1DocumentsIdCompare",
+        "tags": [
+          "offer-tools"
+        ],
+        "description": "Recht: `document.read`",
         "parameters": [
           {
             "name": "id",

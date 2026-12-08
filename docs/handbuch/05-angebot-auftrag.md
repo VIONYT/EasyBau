@@ -43,6 +43,8 @@ Der Kunde nennt ein Budget? **Preis anpassen (Zielpreis)** – gewünschten Nett
 
 Ändert sich ein fertiges Angebot, legt **Neue Version anlegen** eine bearbeitbare Kopie an. Beim Fertigstellen bekommt sie die Nummer mit Zusatz, z. B. `A-00101-V2`. In der Übersicht zählt nur die neueste Version als offenes Angebot. Sobald eine neuere Version fertiggestellt ist, gelten ältere als **ersetzt**: Eine Auftragsbestätigung oder ein anderes Folgedokument lässt sich nur noch aus der neuesten Version erstellen.
 
+**Vergleichen** neben einer anderen Version zeigt, was sich geändert hat: neue, entfallene und geänderte Positionen (Text, Menge, Einheitspreis, Gesamtpreis) und die Differenz der Nettosumme. Eine Position bleibt dieselbe, auch wenn sie neu nummeriert wurde.
+
 ## Ausschreibung per GAEB (X83 → X84 → X86)
 
 Öffentliche und viele private Auftraggeber verschicken das Leistungsverzeichnis als GAEB-Datei. Im Projekt unter **Dokumente › GAEB importieren** die Datei (`.x83`, auch `.x81`/`.x82`, GAEB DA XML 3.2, 3.3 oder 3.4) wählen und **Vorschau** tippen. Die Vorschau zeigt Titel, Positionen und Hinweistexte, und was den Import verhindert:

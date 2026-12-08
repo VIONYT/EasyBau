@@ -313,4 +313,55 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
       (await admin.post(`/api/v1/documents/${order.id}/status`, { status: 'accepted' })).statusCode,
     ).toBe(409)
   })
+
+  it('keeps one Nachtrag number across versions and counts only the newest', async () => {
+    const v1 = await create({ type: 'change_order', basis: 'changed_work', reason: 'Neue Fliesen' })
+    await addItem(v1.id, {
+      shortText: 'Fliesen',
+      quantity: '10',
+      unitId: unit('m²'),
+      unitPriceCents: 4000,
+    })
+    const first = await finalize(v1.id)
+    const res = await admin.post(`/api/v1/documents/${v1.id}/versions`, {})
+    expect(res.statusCode, res.body).toBe(201)
+    const v2 = res.json() as DocumentDetail
+    expect(v2).toMatchObject({ version: 2, status: 'draft' })
+    expect(v2.changeOrderInfo?.reason).toBe('Neue Fliesen')
+    // The draft does not replace version 1 yet.
+    let orders = (await contractOf()).changeOrders.filter((o) => o.reason === 'Neue Fliesen')
+    expect(orders.map((o) => o.id)).toEqual([v1.id])
+    const fliesen = v2.items.find((i) => i.shortText === 'Fliesen')
+    await admin.patch(`/api/v1/documents/${v2.id}/items/${fliesen?.id}`, { quantity: '12' })
+    const second = await finalize(v2.id)
+    expect(second.number).toBe(`${first.number}-V2`)
+    orders = (await contractOf()).changeOrders.filter((o) => o.reason === 'Neue Fliesen')
+    expect(orders.map((o) => o.id)).toEqual([v2.id])
+    // Only the newest version is decided.
+    expect(
+      (await admin.post(`/api/v1/documents/${v1.id}/status`, { status: 'accepted' })).statusCode,
+    ).toBe(409)
+    const compare = await admin.get(`/api/v1/documents/${v2.id}/compare?with=${v1.id}`)
+    expect(compare.statusCode, compare.body).toBe(200)
+    expect(compare.json()).toMatchObject({
+      before: { id: v1.id, version: 1, netCents: 40_000 },
+      after: { id: v2.id, version: 2, netCents: 48_000 },
+      changes: [
+        {
+          change: 'changed',
+          fields: ['quantity', 'total'],
+          before: { shortText: 'Fliesen', quantity: '10.0000', totalCents: 40_000 },
+          after: { quantity: '12.0000', totalCents: 48_000 },
+        },
+      ],
+    })
+    expect(
+      (await admin.get(`/api/v1/documents/${v2.id}/compare?with=${contract.id}`)).statusCode,
+    ).toBe(409)
+    expect(
+      (await admin.post(`/api/v1/documents/${v2.id}/status`, { status: 'accepted' })).statusCode,
+    ).toBe(200)
+    // Decided: a change becomes a new Nachtrag.
+    expect((await admin.post(`/api/v1/documents/${v2.id}/versions`, {})).statusCode).toBe(409)
+  })
 })

@@ -43,6 +43,7 @@ Festgeschriebene Belege selbst behalten ihre Empfängerdaten unverändert (GoBD)
   1. die Artikeldatei (meist `DATANORM.001`) als **neuen Katalog** importieren – der Katalog heißt dann wie der Lieferant,
   2. die Rabattdatei (`DATANORM.RAB`) **in diesen Katalog** importieren. Enthält sie keine Rabatte (0 %, wie bei vielen Herstellern – Ihre Konditionen sind individuell), tragen Sie Ihre Rabatte je Rabattgruppe unter **Bearbeiten** ein; eigene Werte werden von der Datei nie mit 0 % überschrieben,
   3. die Warengruppendatei (`DATANORM.WRG`) können Sie weglassen.
+- **Bild:** Unter **Bearbeiten** lässt sich ein Bild (PNG, JPEG oder WebP bis 2 MB) hochladen, z. B. ein Produktfoto. Es erscheint nur in den Stammdaten als Vorschau, nicht im Angebot oder in der Rechnung.
 - **CSV importieren / exportieren** für Preislisten.
 - Aus einem Angebot heraus: **In Stammdaten speichern** übernimmt eine gut kalkulierte Position mit ihrer Kalkulation.
 

@@ -99,6 +99,8 @@ export interface CatalogItem {
   components: CatalogComponent[]
   /** Planned labor hours per unit (Leistungen with Kalkulation). */
   laborHours: string | null
+  /** Bild an Stammdaten (`/api/v1/assets/<id>`); only shown in the catalog, not in documents. */
+  imageAssetId: string | null
   updatedAt: string
 }
 

@@ -52,6 +52,7 @@ import {
   sendDocument,
   unitSnapshot,
 } from './documents.js'
+import { receiveImage } from './letterhead.js'
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
 
@@ -186,7 +187,7 @@ export async function loadItem(tx: Tx, id: string): Promise<StoredCatalogItem | 
            i.cost_cents::float8 as "costCents", trim_scale(i.markup_percent)::text as "markupPercent",
            i.price_cents::float8 as "priceCents", trim_scale(i.pack_size)::text as "packSize",
            i.calc_mode as "calcMode", i.source, i.supplier_name as "supplierName",
-           ${ISO(tx, 'i.updated_at')} as "updatedAt"
+           i.image_asset_id as "imageAssetId", ${ISO(tx, 'i.updated_at')} as "updatedAt"
     from catalog_item i join unit u on u.id = i.unit_id
     where i.id = ${id} and i.archived_at is null`
   if (!row) return null
@@ -569,6 +570,29 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
       return loadItem(tx, await saveItem(tx, auth, current.kind, input, id))
     })
   })
+
+  // Bild an Stammdaten: shown in the catalog only, never copied into documents.
+  app.post('/api/v1/catalog/items/:id/image', async (request) => {
+    const auth = requirePermission(request, 'catalog.write')
+    const { id } = parse(idParam, request.params)
+    const assetId = await receiveImage(request, services, auth, 'catalog_image', 'Bild')
+    return setImage(auth, id, assetId)
+  })
+
+  app.delete('/api/v1/catalog/items/:id/image', async (request) => {
+    const auth = requirePermission(request, 'catalog.write')
+    const { id } = parse(idParam, request.params)
+    return setImage(auth, id, null)
+  })
+
+  async function setImage(auth: AuthContext, id: string, assetId: string | null) {
+    return inTenant(services, auth, async (tx) => {
+      const updated = await tx`
+        update catalog_item set image_asset_id = ${assetId} where id = ${id} and archived_at is null`
+      if (!updated.count) throw notFound('Der Eintrag')
+      return forViewer((await loadItem(tx, id)) as StoredCatalogItem, auth)
+    })
+  }
 
   app.delete('/api/v1/catalog/items/:id', async (request, reply) => {
     const auth = requirePermission(request, 'catalog.write')

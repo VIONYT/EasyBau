@@ -666,3 +666,27 @@ export const saveToCatalogRequest = z.object({
   /** Save although a Leistung with the same Kurztext and Einheit exists. */
   allowDuplicate: z.boolean().default(false),
 })
+
+/** Versionsvergleich: one position of a version as compared. */
+export interface VersionItemDto {
+  oz: string | null
+  positionType: EditablePositionType | 'subtotal'
+  shortText: string
+  quantity: string | null
+  unitPriceCents: number | null
+  totalCents: number | null
+}
+
+/** Versionsvergleich (Angebot, KV, Nachtrag): what changed from `before` to `after`. */
+export interface VersionComparison {
+  before: { id: string; version: number; number: string | null; netCents: number }
+  after: { id: string; version: number; number: string | null; netCents: number }
+  changes: {
+    /** Origin of the position, the same in both versions. */
+    key: string
+    change: 'added' | 'removed' | 'changed'
+    fields: ('type' | 'text' | 'quantity' | 'unitPrice' | 'total')[]
+    before: VersionItemDto | null
+    after: VersionItemDto | null
+  }[]
+}

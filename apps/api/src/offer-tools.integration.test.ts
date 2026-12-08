@@ -350,5 +350,41 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       expect(fromNewest.statusCode, fromNewest.body).toBe(201)
     })
+
+    it('keeps an image with a catalog item, shown only in the Stammdaten', async () => {
+      const item = (
+        await admin.post('/api/v1/catalog/items', {
+          kind: 'material',
+          shortText: 'Feinsteinzeug 60×60',
+          unitId: unit('m²'),
+          priceCents: 3900,
+        })
+      ).json() as CatalogItem
+      expect(item.imageAssetId).toBeNull()
+      expect(
+        (await admin.upload(`/api/v1/catalog/items/${item.id}/image`, Buffer.from('kein Bild')))
+          .statusCode,
+      ).toBe(415)
+      const res = await admin.upload(`/api/v1/catalog/items/${item.id}/image`, PNG)
+      expect(res.statusCode, res.body).toBe(200)
+      const withImage = res.json() as CatalogItem
+      expect(withImage.imageAssetId).toBeTruthy()
+      const image = await admin.get(`/api/v1/assets/${withImage.imageAssetId}`)
+      expect(image.statusCode).toBe(200)
+      expect(image.headers['content-type']).toBe('image/png')
+      // The same picture is a logo elsewhere? Not allowed, it stays a catalog image.
+      expect((await admin.upload('/api/v1/settings/letterhead/logo', PNG)).statusCode).toBe(409)
+      // Not copied into a document.
+      const draft = (
+        await admin.post(`/api/v1/projects/${projectId}/documents`, { type: 'quote' })
+      ).json() as DocumentDetail
+      const added = await admin.post(`/api/v1/documents/${draft.id}/items/from-catalog`, {
+        catalogItemId: item.id,
+      })
+      expect(added.statusCode, added.body).toBe(201)
+      expect((added.json() as DocumentDetail).items.every((i) => !i.image)).toBe(true)
+      const removed = await admin.delete(`/api/v1/catalog/items/${item.id}/image`)
+      expect((removed.json() as CatalogItem).imageAssetId).toBeNull()
+    })
   },
 )

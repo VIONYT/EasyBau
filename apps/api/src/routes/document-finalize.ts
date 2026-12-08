@@ -70,7 +70,7 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
             'Bitte zuerst die Auftragsbestätigung (Hauptauftrag) fertigstellen.',
           )
         }
-        number = `${meta.contractNumber}/N${String(meta.n).padStart(2, '0')}`
+        number = `${meta.contractNumber}/N${String(meta.n).padStart(2, '0')}${d.version > 1 ? `-V${d.version}` : ''}`
       } else if (d.version > 1) {
         // Angebotsversion: number of version 1 with "-V2", "-V3" … (no new number from the sequence).
         const [root] = await tx<{ number: string | null }[]>`

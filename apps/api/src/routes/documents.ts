@@ -1598,6 +1598,14 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
         partially_accepted: ['finalized', 'sent'],
         rejected: ['finalized', 'sent'],
       }
+      // Nachtragsversionen: only the newest version is decided.
+      const [newer] = await tx`select 1 from document where previous_version_id = ${id}`
+      if (newer && status !== 'sent') {
+        throw new HttpError(
+          409,
+          'Es gibt eine neuere Version. Bitte über die neueste Version entscheiden.',
+        )
+      }
       if (status === 'partially_accepted' && d.type !== 'change_order') {
         throw new HttpError(409, 'Teilweise beauftragen lassen sich nur Nachträge.')
       }

@@ -354,6 +354,29 @@ legend {
   align-items: center;
 }
 
+.list-row:has(> .catalog-thumb) {
+  grid-template-columns: auto 1fr auto;
+}
+
+.catalog-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+
+.catalog-image {
+  display: block;
+  max-width: 100%;
+  max-height: 200px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius);
+}
+
+.version-diff {
+  margin-top: var(--space-4);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -396,6 +419,14 @@ legend {
 
   .actions {
     justify-content: flex-start;
+  }
+
+  .list-row:has(> .catalog-thumb) {
+    grid-template-columns: auto 1fr;
+  }
+
+  .list-row:has(> .catalog-thumb) > .actions {
+    grid-column: 1 / -1;
   }
 }
 
