@@ -46,7 +46,7 @@ export const decimalText = (label: string, max = 14, decimals = 4) =>
           `${label}: Zahl mit höchstens ${decimals} Nachkommastellen erwartet.`,
         ),
     )
-const percent = (label: string) =>
+export const percent = (label: string) =>
   decimalText(label, 3).refine(
     (v) => Number(v) >= 0 && Number(v) <= 100,
     `${label} muss zwischen 0 und 100 liegen.`,
@@ -85,6 +85,8 @@ export const createDocumentRequest = z
     reason: optionalText(2000),
     /** Change orders: Nachweise (report, Aufmaßblatt, file of the project). */
     evidence: evidenceList.optional(),
+    /** Abschlagsrechnung for this rate of the Zahlungsplan of the source order (one lump sum). */
+    paymentPlanRateId: id.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.type === 'invoice' && !value.invoiceKind) {
@@ -99,6 +101,50 @@ export const createDocumentRequest = z
     }
   })
 export type CreateDocumentRequest = z.infer<typeof createDocumentRequest>
+
+/** Zahlungsplan of an order confirmation: all rates at once (rates with an `id` are kept). */
+export const paymentPlanRequest = z.object({
+  rates: z
+    .array(
+      z
+        .object({
+          id: id.optional(),
+          label: z.string().trim().min(1, 'Bezeichnung fehlt.').max(200),
+          percent: percent('Anteil').nullable().default(null),
+          amountCents: z.number().int().positive().max(100_000_000_000).nullable().default(null),
+          condition: optionalText(300),
+        })
+        .refine((r) => (r.percent === null) !== (r.amountCents === null), {
+          path: ['percent'],
+          message: 'Entweder Prozent oder Betrag angeben.',
+        })
+        .refine((r) => r.percent === null || Number(r.percent) > 0, {
+          path: ['percent'],
+          message: 'Der Anteil muss größer als 0 sein.',
+        }),
+    )
+    .max(50),
+})
+
+export interface PaymentPlanRate {
+  id: string
+  label: string
+  percent: string | null
+  amountCents: number | null
+  condition: string | null
+  /** Net amount of the rate (percent of the order's net sum, or the fixed amount). */
+  netCents: number
+  /** Abschlagsrechnung billing this rate (not cancelled); null = open. */
+  invoice: { id: string; number: string | null; status: string } | null
+}
+
+export interface PaymentPlan {
+  /** Net sum of the order confirmation (after discount). */
+  contractNetCents: number
+  rates: PaymentPlanRate[]
+  /** First open rate: suggested for the next Abschlagsrechnung. */
+  nextRateId: string | null
+}
 
 export const updateDocumentRequest = z
   .object({

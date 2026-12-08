@@ -54,6 +54,7 @@ import {
   TargetPricePanel,
   VersionsPanel,
 } from './offer-tools'
+import { PaymentPlanPanel } from './payment-plan'
 import { ReceivablePanel } from './payments'
 import { ReportApplyPanel } from './report-apply'
 
@@ -179,6 +180,13 @@ export function DocumentScreen({ me, id, navigate }: { me: Me; id: string; navig
           canWrite={me.permissions.includes('document.write')}
           apply={apply}
           navigate={navigate}
+        />
+      ) : null}
+      {doc.type === 'order_confirmation' ? (
+        <PaymentPlanPanel
+          doc={doc}
+          canWrite={me.permissions.includes('document.write')}
+          openDocument={(docId) => navigate({ view: 'document', id: docId })}
         />
       ) : null}
       <VersionsPanel

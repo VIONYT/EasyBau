@@ -347,7 +347,8 @@ export async function invoiceFinalizeCheck(
       from chain c join document_item s on s.id = c.next where c.depth < 100
     )
     select c.item_id as "itemId",
-           bool_or(d.type = 'order_confirmation' or (d.type = 'change_order' and (
+           -- A rate of the Zahlungsplan bills the contract (0071).
+           bool_or(d.type = 'order_confirmation' or s.payment_plan_rate_id is not null or (d.type = 'change_order' and (
              co.status = 'accepted' or (co.status = 'partially_accepted' and coalesce(dec.accepted, false))
            ))) as "inContract",
            max(case when d.type = 'change_order' and not (

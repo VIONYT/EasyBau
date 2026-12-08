@@ -13,6 +13,12 @@
 
 Weitere Felder: **Leistung von / bis** (Pflichtangabe), Zahlungsziel, Skonto, **Sicherheitseinbehalt**, **Bauumlage**, § 35a-Lohnkostenanteil.
 
+Sicherheitseinbehalt und Bauumlage lassen sich im Kontakt als **Vorgabe für neue Rechnungen** hinterlegen; jede neue Rechnung an diesen Kunden übernimmt sie (im Entwurf änderbar).
+
+### Zahlungsplan
+
+In einer Auftragsbestätigung legt **Zahlungsplan bearbeiten** Raten fest: Bezeichnung, **Prozent der Auftragssumme** (netto) oder **fester Betrag**, optional „fällig nach“ (z. B. Fertigstellung Rohbau). Ist die Auftragsbestätigung fertig, erstellt **Abschlagsrechnung „…“ erstellen** für die nächste offene Rate einen Entwurf mit einer Pauschalposition über den Ratenbetrag (Abschläge einzeln); der Entwurf bleibt änderbar. Eine Rate gilt als abgerechnet, sobald sie in einer nicht stornierten Rechnung steht; abgerechnete Raten lassen sich nicht mehr entfernen. Die Summe der Raten wird mit der Auftragssumme verglichen und bei Abweichung markiert.
+
 - **Mengen aus Aufmaß übernehmen** setzt die Mengen aus dem Leistungsaufmaß (gemessen minus bisher abgerechnet).
 - **Berichte übernehmen** holt unterschriebene Regieberichte mit ihren Stunden in die Rechnung. Leistungen, Material und Geräte kommen ohne Preis – bitte Preise eintragen.
 - **Lieferscheine übernehmen** holt fertige Lieferscheine des Projekts mit ihren Positionen und Preisen in die Rechnung, je Lieferschein ein Titel (Sammelrechnung). Mit dem Festschreiben gilt ein Lieferschein als abgerechnet (steht am Lieferschein), nach einem Storno wieder als offen.

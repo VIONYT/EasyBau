@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { color, countryCode, email, id, listQuery, optionalText } from './common.js'
+import { percent } from './documents.js'
 
 export const contactKind = z.enum(['person', 'organization'])
 export const taxMode = z.enum([
@@ -40,6 +41,9 @@ const contactFields = {
   color: color.nullish(),
   description: optionalText(5000),
   paymentTermId: id.nullish(),
+  /** Defaults for new invoices to this customer. */
+  retentionPercent: percent('Sicherheitseinbehalt').nullish(),
+  constructionLevyPercent: percent('Bauumlage').nullish(),
   taxMode: taxMode.optional(),
   vatId: optionalText(30),
   buyerReference: optionalText(100),
@@ -206,6 +210,8 @@ export interface ContactDetail
   website: string | null
   description: string | null
   paymentTermId: string | null
+  retentionPercent: string | null
+  constructionLevyPercent: string | null
   taxMode: z.infer<typeof taxMode>
   vatId: string | null
   buyerReference: string | null

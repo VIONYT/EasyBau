@@ -12,6 +12,7 @@ import {
   type PositionType,
   priceItem,
   quantityDeviation,
+  rateCents,
   rateForTimeUnit,
   roundTo,
   type TaxCategory,
@@ -933,6 +934,39 @@ export async function createDocument(
     }
   }
 
+  // Abschlag laut Zahlungsplan (0071): one lump sum for a rate of the source order.
+  let planRate: { label: string; netCents: bigint; taxRate: string | null } | undefined
+  if (input.paymentPlanRateId) {
+    const [rate] = source
+      ? await tx<
+          { label: string; percent: string | null; amountCents: string | null; billed: boolean }[]
+        >`
+          select r.label, r.percent::text as percent, r.amount_cents::text as "amountCents",
+                 exists (select 1 from document_item i join document d on d.id = i.document_id
+                         where i.payment_plan_rate_id = r.id and d.type = 'invoice' and d.status <> 'cancelled'
+                           and d.invoice_kind is distinct from 'cancellation') as billed
+          from payment_plan_rate r where r.id = ${input.paymentPlanRateId} and r.document_id = ${source.id}`
+      : []
+    if (!rate || input.invoiceKind !== 'progress') {
+      throw new HttpError(400, 'Die Rate gehört nicht zur Auftragsbestätigung.', {
+        paymentPlanRateId: 'Nur für eine Abschlagsrechnung aus der Auftragsbestätigung.',
+      })
+    }
+    if (rate.billed) throw new HttpError(409, `Die Rate „${rate.label}“ ist bereits abgerechnet.`)
+    const [sum] = await tx<{ net: string; rate: string | null }[]>`
+      select coalesce(sum(net_cents), 0)::text as net,
+             (select trim_scale(rate_percent)::text from document_tax_line
+              where document_id = ${source?.id ?? null} order by net_cents desc limit 1) as rate
+      from document_tax_line where document_id = ${source?.id ?? null}`
+    planRate = {
+      label: rate.label,
+      netCents: rateCents(BigInt(sum?.net ?? 0), {
+        percent: rate.percent,
+        amountCents: rate.amountCents === null ? null : BigInt(rate.amountCents),
+      }),
+      taxRate: sum?.rate ?? null,
+    }
+  }
   const contactId = source ? source.contactId : project.customerId
   // DSGVO: no new documents for a blocked or erased contact (Art. 18).
   if (contactId && !(await usableContact(tx, contactId))) throw restrictedContact()
@@ -944,10 +978,13 @@ export async function createDocument(
           dueDays: number | null
           discountPercent: string | null
           discountDays: number | null
+          retentionPercent: string | null
+          levyPercent: string | null
         }[]
       >`
         select c.tax_mode as "taxMode", c.kind, pt.due_days as "dueDays",
-               pt.cash_discount_percent::text as "discountPercent", pt.cash_discount_days as "discountDays"
+               pt.cash_discount_percent::text as "discountPercent", pt.cash_discount_days as "discountDays",
+               c.retention_percent::text as "retentionPercent", c.construction_levy_percent::text as "levyPercent"
         from contact c left join payment_term pt on pt.id = c.payment_term_id where c.id = ${contactId}`
     : []
   const [defaultTerm] = await tx<
@@ -970,7 +1007,13 @@ export async function createDocument(
     type: input.type,
     invoice_kind: input.invoiceKind ?? null,
     progress_no: input.invoiceKind === 'progress' ? facts.nextProgressNo : null,
-    progress_billing_mode: input.invoiceKind === 'progress' ? defaults.progressBillingMode : null,
+    // A rate stands alone: nothing earlier is deducted from it (the Schlussrechnung deducts all).
+    progress_billing_mode:
+      input.invoiceKind === 'progress'
+        ? planRate
+          ? 'individual'
+          : defaults.progressBillingMode
+        : null,
     show_labor_share: laborShareDefault(defaults, input.type, contact?.kind ?? null),
     subject: input.subject ?? source?.subject ?? project.name,
     place_of_performance: source ? source.placeOfPerformance : siteLine(project),
@@ -982,6 +1025,9 @@ export async function createDocument(
     payment_due_days: billed ? (term?.dueDays ?? null) : null,
     cash_discount_percent: billed ? (term?.discountPercent ?? null) : null,
     cash_discount_days: billed ? (term?.discountDays ?? null) : null,
+    // Sicherheitseinbehalt/Bauumlage: defaults of the customer (0071).
+    retention_percent: input.type === 'invoice' ? (contact?.retentionPercent ?? null) : null,
+    construction_levy_percent: input.type === 'invoice' ? (contact?.levyPercent ?? null) : null,
     service_from: billed ? project.startDate : null,
     service_to: billed ? project.endDate : null,
     source_document_id: source?.id ?? null,
@@ -1005,7 +1051,26 @@ export async function createDocument(
       order by c.created_at desc limit 1`
   }
 
-  if (source) await copyItems(tx, source.id, documentId)
+  if (planRate) {
+    const [unit] = await tx<{ id: string; symbol: string; unece: string }[]>`
+      select id, symbol, unece_code as unece from unit where symbol = 'psch'`
+    await tx`
+      insert into document_item ${tx({
+        tenant_id: auth.tenantId,
+        document_id: documentId,
+        sort: 10,
+        position_type: 'lump_sum',
+        short_text: planRate.label,
+        quantity: '1',
+        unit_id: unit?.id ?? null,
+        unit_symbol: unit?.symbol ?? null,
+        unit_unece_code: unit?.unece ?? null,
+        unit_price_cents: planRate.netCents,
+        tax_rate_percent: planRate.taxRate,
+        calc_mode: 'unit_price',
+        payment_plan_rate_id: input.paymentPlanRateId as string,
+      })}`
+  } else if (source) await copyItems(tx, source.id, documentId)
   if (source && input.type === 'delivery_note') await suggestRestQuantities(tx, documentId)
   await recalculate(tx, documentId)
   return documentId
@@ -1048,14 +1113,16 @@ export async function copyItems(tx: Tx, fromId: string, toId: string) {
       insert into document_item (tenant_id, document_id, parent_id, sort, position_type, oz, quantity, unit_id,
                                  unit_symbol, unit_unece_code, short_text, long_text, show_long_text, calc_mode,
                                  unit_price_cents, discount_percent, total_cents, tax_rate_percent, tax_category,
-                                 catalog_item_id, source_item_id, image_file_id, source_report_id, delivery_note_id)
+                                 catalog_item_id, source_item_id, image_file_id, source_report_id, delivery_note_id,
+                                 payment_plan_rate_id)
       select tenant_id, ${toId}, ${row.parentId ? (newIds.get(row.parentId) ?? null) : null}, sort, position_type, oz,
              quantity, unit_id, unit_symbol, unit_unece_code, short_text, long_text, show_long_text, calc_mode,
              unit_price_cents, discount_percent, total_cents, tax_rate_percent, tax_category,
              catalog_item_id, id, image_file_id, source_report_id,
              -- An invoice made from a Lieferschein bills it (Sammelrechnung, 0066).
              coalesce(delivery_note_id, (select f.id from document f join document t on t.id = ${toId}
-                                         where f.id = ${fromId} and f.type = 'delivery_note' and t.type = 'invoice'))
+                                         where f.id = ${fromId} and f.type = 'delivery_note' and t.type = 'invoice')),
+             payment_plan_rate_id
       from document_item where id = ${row.id}
       returning id`
     const newId = (created as { id: string }).id

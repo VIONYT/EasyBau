@@ -44,6 +44,7 @@ import { registerMeasurementRoutes } from './routes/measurements.js'
 import { registerNotificationRoutes } from './routes/notifications.js'
 import { registerOfferToolRoutes } from './routes/offer-tools.js'
 import { registerOperationsRoutes } from './routes/operations.js'
+import { registerPaymentPlanRoutes } from './routes/payment-plan.js'
 import { registerPdfRoutes } from './routes/pdf.js'
 import { registerPostCalculationRoutes } from './routes/post-calculation.js'
 import { registerPrivacyRoutes } from './routes/privacy.js'
@@ -303,6 +304,7 @@ export function buildApi({
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
   registerDeliveryNoteRoutes(app, services)
+  registerPaymentPlanRoutes(app, services)
   registerTimeEntryRoutes(app, services)
   registerScheduleRoutes(app, services)
   registerGaebRoutes(app, services)

@@ -3942,6 +3942,82 @@
         }
       }
     },
+    "/api/v1/documents/{id}/payment-plan": {
+      "get": {
+        "operationId": "getApiV1DocumentsIdPaymentPlan",
+        "tags": [
+          "payment-plan"
+        ],
+        "description": "Recht: `document.read`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putApiV1DocumentsIdPaymentPlan",
+        "tags": [
+          "payment-plan"
+        ],
+        "description": "Recht: `document.write`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/paymentPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{id}/payments": {
       "post": {
         "operationId": "postApiV1DocumentsIdPayments",
@@ -11546,6 +11622,20 @@
               }
             ]
           },
+          "retentionPercent": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "constructionLevyPercent": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "taxMode": {
             "type": "string",
             "enum": [
@@ -11835,6 +11925,11 @@
                 "id"
               ]
             }
+          },
+          "paymentPlanRateId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
@@ -13582,6 +13677,67 @@
           "email"
         ]
       },
+      "paymentPlanRequest": {
+        "type": "object",
+        "properties": {
+          "rates": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "percent": {
+                  "type": [
+                    "string",
+                    "number",
+                    "null"
+                  ]
+                },
+                "amountCents": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 100000000000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "condition": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "rates"
+        ]
+      },
       "paymentTermRequest": {
         "type": "object",
         "properties": {
@@ -14959,6 +15115,20 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "retentionPercent": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "constructionLevyPercent": {
+            "type": [
+              "string",
+              "number",
+              "null"
             ]
           },
           "taxMode": {
