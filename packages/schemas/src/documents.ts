@@ -516,6 +516,8 @@ export interface DocumentDetail extends DocumentSummary {
   }
   recipient: PartyAddress | null
   finalizedAt: string | null
+  /** Imported from GAEB (X83): keeps the Ordnungszahlen of the tender, bid as X84. */
+  gaeb: boolean
   /** Anonymised after the retention period (C.12): texts replaced, originals deleted. */
   purgedAt: string | null
   /** Change orders: main contract, reason. */

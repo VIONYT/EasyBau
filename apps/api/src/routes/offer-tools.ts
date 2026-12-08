@@ -166,11 +166,11 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
         insert into document (tenant_id, project_id, type, subject, place_of_performance, contact_id,
                               contact_person_id, tax_mode, currency, intro_text, closing_text, payment_due_days,
                               cash_discount_percent, cash_discount_days, discount_percent, retention_percent,
-                              construction_levy_percent, show_labor_share, version, previous_version_id, created_by)
+                              construction_levy_percent, show_labor_share, gaeb, version, previous_version_id, created_by)
         select tenant_id, project_id, type, subject, place_of_performance, contact_id,
                contact_person_id, tax_mode, currency, intro_text, closing_text, payment_due_days,
                cash_discount_percent, cash_discount_days, discount_percent, retention_percent,
-               construction_levy_percent, show_labor_share, version + 1, id, ${auth.userId}
+               construction_levy_percent, show_labor_share, gaeb, version + 1, id, ${auth.userId}
         from document where id = ${id}
         returning id`
       const newId = (created as { id: string }).id

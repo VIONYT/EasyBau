@@ -288,8 +288,9 @@ function totalsInput(doc: TotalsSettings) {
 }
 
 export async function recalculate(tx: Tx, documentId: string): Promise<void> {
-  const [doc] = await tx<(TotalsSettings & { invoiceKind: string | null })[]>`
-    select ${TOTALS_SETTINGS(tx)}, invoice_kind as "invoiceKind" from document where id = ${documentId}`
+  const [doc] = await tx<(TotalsSettings & { invoiceKind: string | null; gaeb: boolean })[]>`
+    select ${TOTALS_SETTINGS(tx)}, invoice_kind as "invoiceKind", gaeb is not null as gaeb
+    from document where id = ${documentId}`
   if (!doc) return
   // A Stornorechnung mirrors the cancelled invoice exactly; it is never recalculated.
   if (doc.invoiceKind === 'cancellation') return
@@ -300,7 +301,9 @@ export async function recalculate(tx: Tx, documentId: string): Promise<void> {
   const costs = await loadCostLines(tx, documentId)
   const prefix = await ozPrefixOf(tx, documentId)
   const lines: DocumentLineInput[] = []
-  for (const { row, oz } of outline(rows, prefix)) {
+  for (const { row, oz: computed } of outline(rows, prefix)) {
+    // GAEB: the Ordnungszahlen of the tender stay as imported (the bid X84 is matched by them).
+    const oz = doc.gaeb ? row.oz : computed
     const price = priceOf(row, costs.get(row.id))
     const total = price ? price.totalCents : null
     const totalText = total === null ? null : total.toString()
@@ -539,7 +542,7 @@ export async function loadDocument(
 ): Promise<(DocumentDetail & { etag: string }) | null> {
   const [row] = await tx<DocumentRow[]>`
     select ${summaryColumns(tx)}, d.updated_at as "updatedRaw", ${ISO(tx, 'd.finalized_at')} as "finalizedAt",
-           ${ISO(tx, 'd.purged_at')} as "purgedAt",
+           ${ISO(tx, 'd.purged_at')} as "purgedAt", d.gaeb is not null as gaeb,
            json_build_object('id', p.id, 'number', p.number, 'name', p.name) as project,
            case when c.id is null then null else json_build_object('id', c.id, 'displayName', c.display_name) end as contact,
            case when cp.id is null then null else json_build_object('id', cp.id, 'displayName', cp.display_name) end as "contactPerson",
@@ -860,13 +863,14 @@ export async function createDocument(
     taxMode: string
     discountPercent: string | null
     subject: string | null
+    gaeb: unknown
   }
   let source: Source | undefined
   if (input.sourceDocumentId) {
     ;[source] = await tx<Source[]>`
       select id, contact_id as "contactId", place_of_performance as "placeOfPerformance",
              intro_text as "introText", closing_text as "closingText", tax_mode as "taxMode",
-             discount_percent::text as "discountPercent", subject
+             discount_percent::text as "discountPercent", subject, gaeb
       from document where id = ${input.sourceDocumentId} and project_id = ${projectId}`
     if (!source) {
       throw new HttpError(400, 'Die Eingaben sind unvollständig oder ungültig.', {
@@ -941,6 +945,8 @@ export async function createDocument(
     service_from: billed ? project.startDate : null,
     service_to: billed ? project.endDate : null,
     source_document_id: source?.id ?? null,
+    // Change orders number their own positions (N01.1 …), everything else keeps the GAEB OZ.
+    gaeb: input.type !== 'change_order' && source?.gaeb ? tx.json(source.gaeb as never) : null,
     created_by: auth.userId,
   }
   const [created] = await tx<{ id: string }[]>`insert into document ${tx(columns)} returning id`

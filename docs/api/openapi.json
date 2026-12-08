@@ -3169,6 +3169,40 @@
         }
       }
     },
+    "/api/v1/documents/{id}/gaeb.x84": {
+      "get": {
+        "operationId": "getApiV1DocumentsIdGaebX84",
+        "tags": [
+          "gaeb"
+        ],
+        "description": "Recht: `document.read`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{id}/items": {
       "post": {
         "operationId": "postApiV1DocumentsIdItems",
@@ -6370,6 +6404,50 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/folderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/gaeb-import": {
+      "post": {
+        "operationId": "postApiV1ProjectsIdGaebImport",
+        "tags": [
+          "gaeb"
+        ],
+        "description": "Recht: `document.write`",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/gaebImportRequest"
               }
             }
           }
@@ -11870,6 +11948,23 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "gaebImportRequest": {
+        "type": "object",
+        "properties": {
+          "xml": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000000
+          },
+          "dryRun": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "xml"
         ]
       },
       "holidayRequest": {

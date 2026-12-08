@@ -64,3 +64,15 @@ export function buildEinvoice(
       return { format, filename: `${safeNumber}_xrechnung.xml`, xml: toUbl(model) }
   }
 }
+export {
+  type GaebBid,
+  type GaebBidItem,
+  type GaebBreakdown,
+  GaebError,
+  type GaebLv,
+  type GaebMeta,
+  type GaebNode,
+  type GaebPositionType,
+  readGaeb,
+  toGaebX84,
+} from './gaeb.js'

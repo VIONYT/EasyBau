@@ -1368,6 +1368,15 @@ function DocumentActions({
           </a>
         </>
       )}
+      {doc.gaeb && doc.type === 'quote' ? (
+        <a
+          className={buttonClass({ variant: 'ghost', width: 'natural' })}
+          href={`/api/v1/documents/${doc.id}/gaeb.x84`}
+          download
+        >
+          {t('gaeb.download')}
+        </a>
+      ) : null}
       {(doc.purgedAt ? [] : (doc.einvoice?.files ?? [])).map((file) => (
         <a
           key={file.format}

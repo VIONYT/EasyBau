@@ -1869,6 +1869,14 @@ const de = {
   'cc.update':
     'Vorhandene Einträge (gleiche Artikelnummer bzw. Kurztext und Einheit) aktualisieren',
   'cc.preview': 'Vorschau',
+  'gaeb.import': 'GAEB importieren',
+  'gaeb.hint':
+    'Leistungsverzeichnis als GAEB DA XML 3.2 oder 3.3 (X81, X82, X83) einlesen. Es entsteht ein neues Angebot mit den Ordnungszahlen der Ausschreibung; die Preise tragen Sie ein und geben das Angebot als X84 zurück.',
+  'gaeb.file': 'GAEB-Datei',
+  'gaeb.run': 'Angebot anlegen',
+  'gaeb.summary':
+    'X{phase} (DA XML {version}) „{name}“: {titles} Titel, {items} Positionen, Hinweistexte: {texts}.',
+  'gaeb.download': 'GAEB X84 (Angebotsabgabe)',
   'cc.run': 'Importieren',
   'cc.summary': '{created} neu, {updated} aktualisiert, {skipped} übersprungen, {errors} Fehler',
   'cc.newFolders': 'Neue Ordner: {list}',

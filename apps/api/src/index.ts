@@ -34,6 +34,7 @@ import { registerDunningRoutes } from './routes/dunning.js'
 import { registerEmailRoutes } from './routes/email.js'
 import { registerExportRoutes } from './routes/exports.js'
 import { registerFileRoutes } from './routes/files.js'
+import { registerGaebRoutes } from './routes/gaeb.js'
 import { registerIncomingInvoiceRoutes } from './routes/incoming-invoices.js'
 import { type MailboxConnector, registerIncomingMailboxRoutes } from './routes/incoming-mailbox.js'
 import { registerInvoiceRoutes } from './routes/invoices.js'
@@ -299,6 +300,7 @@ export function buildApi({
   registerReportBillingRoutes(app, services)
   registerTimeEntryRoutes(app, services)
   registerScheduleRoutes(app, services)
+  registerGaebRoutes(app, services)
   registerChangeOrderRoutes(app, services)
   registerAccountRoutes(app, services)
   registerContactCsvRoutes(app, services)

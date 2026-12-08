@@ -190,6 +190,7 @@ export function invoice(items: DocumentItem[], options: InvoiceOptions = {}): Do
     },
     finalizedAt: '2026-11-21T10:00:00.000Z',
     purgedAt: null,
+    gaeb: false,
     changeOrderInfo: null,
     canConvertToChangeOrder: false,
     items,
