@@ -138,7 +138,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Stammdaten CSV (integration)', () =>
     })
   })
 
-  it('carries Kalkulation, Unterordner and Preisverlauf; skips archived entries', async () => {
+  it('carries Kalkulation, Unterordner and Preisverlauf; archives and skips archived entries', async () => {
     const group = (
       await admin.post('/api/v1/settings/wage-groups', {
         name: 'Facharbeiter',
@@ -236,13 +236,33 @@ describe.skipIf(!process.env.DATABASE_URL)('Stammdaten CSV (integration)', () =>
     expect(hidden[0]?.costCents).toBeNull()
 
     // An archived entry with the same Artikelnummer is not created again.
-    await h.adminSql`update catalog_item set archived_at = now() where id = ${wall.id}`
+    // Archivieren: out of the list, in the archived list, still readable, not editable.
+    expect((await lead.post(`/api/v1/catalog/items/${wall.id}/archive`)).statusCode).toBe(403)
+    const archivedItem = await admin.post(`/api/v1/catalog/items/${wall.id}/archive`)
+    expect(archivedItem.statusCode, archivedItem.body).toBe(200)
+    expect((archivedItem.json() as CatalogItem).archivedAt).not.toBeNull()
+    expect((await admin.post(`/api/v1/catalog/items/${wall.id}/archive`)).statusCode).toBe(409)
+    expect((await items('service')).map((i) => i.id)).not.toContain(wall.id)
+    const inArchive = (
+      await admin.get('/api/v1/catalog/items?kind=service&archived=true')
+    ).json() as CatalogItem[]
+    expect(inArchive.map((i) => i.id)).toEqual([wall.id])
+    expect((await admin.get(`/api/v1/catalog/items/${wall.id}`)).statusCode).toBe(200)
+    expect(
+      (await admin.patch(`/api/v1/catalog/items/${wall.id}`, { shortText: 'x' })).statusCode,
+    ).toBe(404)
     const archived = (
       await admin.post('/api/v1/catalog/import', { csv: changed, updateExisting: true })
     ).json() as CatalogImportResult
     expect(archived.rows.find((r) => r.name === 'Wand fliesen')).toMatchObject({
       action: 'skip',
-      message: expect.stringMatching(/archivierter Eintrag/),
+      message: expect.stringMatching(/archiviert; bitte .* wiederherstellen/),
     })
+    // Wiederherstellen: back in the list with Kalkulation and Preisverlauf.
+    const restored = await admin.post(`/api/v1/catalog/items/${wall.id}/unarchive`)
+    expect((restored.json() as CatalogItem).archivedAt).toBeNull()
+    expect((restored.json() as CatalogItem).components).toHaveLength(2)
+    expect((await admin.post(`/api/v1/catalog/items/${wall.id}/unarchive`)).statusCode).toBe(404)
+    expect((await items('service')).map((i) => i.id)).toContain(wall.id)
   })
 })

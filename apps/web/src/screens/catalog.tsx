@@ -100,7 +100,11 @@ function ItemList({
   const [folders, setFolders] = useState<CatalogFolder[]>([])
   const [folderId, setFolderId] = useState('')
   const [query, setQuery] = useState('')
-  const [editing, setEditing] = useState<CatalogItem | 'new' | null>(initial ?? null)
+  // An archived entry opened from the search shows in the list of archived ones (not editable).
+  const [archived, setArchived] = useState(Boolean(initial?.archivedAt))
+  const [editing, setEditing] = useState<CatalogItem | 'new' | null>(
+    initial && !initial.archivedAt ? initial : null,
+  )
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,10 +112,11 @@ function ItemList({
     const params = new URLSearchParams({ kind })
     if (folderId) params.set('folderId', folderId)
     if (query.trim()) params.set('q', query.trim())
+    if (archived) params.set('archived', 'true')
     api<CatalogItem[]>('GET', `/api/v1/catalog/items?${params}`)
       .then(setItems)
       .catch((err: ApiError) => setError(err.message))
-  }, [kind, folderId, query])
+  }, [kind, folderId, query, archived])
 
   useEffect(() => {
     const timer = setTimeout(reload, 200)
@@ -123,15 +128,22 @@ function ItemList({
       .catch(() => undefined)
   }, [kind])
 
-  const remove = async (item: CatalogItem) => {
-    if (!window.confirm(t('c.deleteConfirm'))) return
+  const run = async (action: () => Promise<unknown>) => {
+    setError(null)
     try {
-      await api('DELETE', `/api/v1/catalog/items/${item.id}`)
+      await action()
       reload()
     } catch (err) {
       setError((err as ApiError).message)
     }
   }
+  const remove = (item: CatalogItem) => {
+    if (window.confirm(t('c.deleteConfirm'))) {
+      void run(() => api('DELETE', `/api/v1/catalog/items/${item.id}`))
+    }
+  }
+  const setItemArchived = (item: CatalogItem, archive: boolean) =>
+    run(() => api('POST', `/api/v1/catalog/items/${item.id}/${archive ? 'archive' : 'unarchive'}`))
 
   return (
     <div>
@@ -197,10 +209,20 @@ function ItemList({
             ))}
           </select>
         ) : null}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={archived}
+            onChange={(e) => setArchived(e.target.checked)}
+          />
+          <span>{t('c.showArchived')}</span>
+        </label>
       </div>
       <FormError>{error}</FormError>
       {!items ? <p className="muted">{t('common.loading')}</p> : null}
-      {items && !items.length ? <p className="muted">{t('c.empty')}</p> : null}
+      {items && !items.length ? (
+        <p className="muted">{archived ? t('c.emptyArchived') : t('c.empty')}</p>
+      ) : null}
       {items?.length ? (
         <ul className="list">
           {items.map((item) => (
@@ -232,7 +254,30 @@ function ItemList({
                     .join(' · ')}
                 </span>
               </span>
-              {canWrite ? (
+              {canWrite && item.archivedAt ? (
+                <span className="actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    width="natural"
+                    size="small"
+                    onClick={() => setItemArchived(item, false)}
+                  >
+                    {t('c.restore')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    width="natural"
+                    size="icon"
+                    danger
+                    aria-label={`${t('common.delete')}: ${item.shortText}`}
+                    onClick={() => remove(item)}
+                  >
+                    ✕
+                  </Button>
+                </span>
+              ) : canWrite ? (
                 <span className="actions">
                   <Button
                     type="button"
@@ -247,12 +292,10 @@ function ItemList({
                     type="button"
                     variant="ghost"
                     width="natural"
-                    size="icon"
-                    danger
-                    aria-label={`${t('common.delete')}: ${item.shortText}`}
-                    onClick={() => remove(item)}
+                    size="small"
+                    onClick={() => setItemArchived(item, true)}
                   >
-                    ✕
+                    {t('c.archive')}
                   </Button>
                 </span>
               ) : null}

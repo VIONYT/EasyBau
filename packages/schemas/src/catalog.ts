@@ -65,6 +65,8 @@ export const catalogListQuery = z.object({
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  /** true: only archived entries (to restore them). */
+  archived: z.enum(['true', 'false']).default('false'),
 })
 
 export interface CatalogComponent {
@@ -97,6 +99,8 @@ export interface CatalogItem {
   source: 'manual' | 'import' | 'datanorm'
   supplierName: string | null
   components: CatalogComponent[]
+  /** Archiviert: not offered for new positions; null while active. */
+  archivedAt: string | null
   /** Planned labor hours per unit (Leistungen with Kalkulation). */
   laborHours: string | null
   /** Bild an Stammdaten (`/api/v1/assets/<id>`); only shown in the catalog, not in documents. */

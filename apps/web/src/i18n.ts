@@ -1352,7 +1352,12 @@ const de = {
   'c.ek': 'EK',
   'c.perUnit': 'je',
   'c.hours': 'Std',
-  'c.deleteConfirm': 'Diesen Eintrag löschen? Bestehende Dokumente behalten ihre Texte und Preise.',
+  'c.deleteConfirm':
+    'Diesen Eintrag endgültig löschen, samt Kalkulation und Preisverlauf? Bestehende Dokumente behalten ihre Texte und Preise.',
+  'c.archive': 'Archivieren',
+  'c.restore': 'Wiederherstellen',
+  'c.showArchived': 'Archivierte',
+  'c.emptyArchived': 'Keine archivierten Einträge.',
   'c.fromDatanorm': 'aus Katalog',
   'c.import': 'DATANORM-Datei importieren',
   'c.importHint':

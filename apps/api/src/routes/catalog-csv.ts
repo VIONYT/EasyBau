@@ -333,7 +333,7 @@ async function importCatalog(
     if (match?.archived) {
       row(
         'skip',
-        'Ein archivierter Eintrag hat dieselbe Artikelnummer bzw. denselben Kurztext; er wird nicht neu angelegt.',
+        'Der Eintrag ist archiviert; bitte in den Stammdaten unter „Archivierte“ wiederherstellen.',
       )
       continue
     }
