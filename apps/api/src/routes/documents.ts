@@ -8,6 +8,7 @@ import {
   Decimal,
   type DocumentLineInput,
   isConvertible,
+  type PlannedPosition,
   type PositionType,
   priceItem,
   quantityDeviation,
@@ -534,6 +535,30 @@ type DocumentRow = Omit<
     storedNotes: string[] | null
     hasVersions: boolean
   }
+
+/** Nachkalkulation: Soll of the counted positions (Alternativ-/Bedarfspositionen not), optionally only some. */
+export async function plannedPositions(
+  tx: Tx,
+  documentId: string,
+  onlyItems?: ReadonlySet<string>,
+): Promise<PlannedPosition[]> {
+  const costs = await loadCostLines(tx, documentId)
+  return (await loadItems(tx, documentId))
+    .filter(
+      (row) =>
+        COUNTED_POSITION_TYPES.has(row.positionType as PositionType) &&
+        (!onlyItems || onlyItems.has(row.id)),
+    )
+    .map((row) => {
+      const lines = costs.get(row.id)
+      const calc = lines?.length ? (priceOf(row, lines) as ReturnType<typeof calculateItem>) : null
+      return {
+        byKind: calc?.byKind ?? null,
+        totalCents: BigInt(row.totalCents ?? 0),
+        laborHours: calc?.laborHours ?? '0',
+      }
+    })
+}
 
 export async function loadDocument(
   tx: Tx,

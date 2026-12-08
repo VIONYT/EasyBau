@@ -33,6 +33,16 @@ Ein Projekt hat sechs Bereiche:
 
 ![Kennzahlen](../screenshots/macbook-kennzahlen.png)
 
+### Nachkalkulation
+
+Mit dem Recht, Preise zu sehen, steht unter den Kennzahlen die **Nachkalkulation**: je Kostenart (Lohn, Material, Geräte, Fremdleistung, Sonstiges) das **Soll** aus der Kalkulation – Auftragsbestätigung und beauftragte Nachträge, ohne Auftrag das letzte Angebot – gegen das **Ist**:
+
+- **Lohn:** freigegebene Zeiten × Kostensatz der Lohngruppe der Person (unter **Benutzer** je Person wählbar, sonst die erste aktive Lohngruppe). Noch nicht freigegebene Zeiten zählen nicht und werden genannt.
+- **Eingangsrechnungen:** bestätigte Kostenzuweisungen auf das Projekt.
+- **Erfasste Kosten:** Kosten ohne Eingangsrechnung (eigene Maschinen, Barbelege, Entsorgung) – mit dem Recht, Projekte zu bearbeiten, unter **Kosten erfassen**; Gutschriften mit Minus.
+
+Positionen ohne Kalkulation gehen mit ihrem Verkaufspreis ins Soll und stehen in einer eigenen Zeile. Der **Deckungsbeitrag** ist im Soll Auftragssumme minus Soll-Kosten, im Ist abgerechnet minus Ist-Kosten (alles netto).
+
 ### Vertragssumme
 
 Hauptauftrag plus beauftragte Nachträge – und welche Nachträge angeboten, offen oder abgelehnt sind. Nur Positionen aus dem Hauptauftrag und beauftragten Nachträgen dürfen abgerechnet werden.

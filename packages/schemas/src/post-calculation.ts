@@ -1,0 +1,54 @@
+import { z } from 'zod'
+import { isoDate, text } from './common.js'
+import { COST_TYPES } from './constants.js'
+import type { CostType } from './incoming.js'
+import type { ProjectFiguresDto } from './projects.js'
+
+/** Nachkalkulation: costs recorded by hand per project; net, negative = credit. */
+export const projectCostRequest = z.object({
+  costDate: isoDate,
+  costType: z.enum(COST_TYPES, 'Unbekannte Kostenart.'),
+  description: text(300),
+  netCents: z
+    .number('Betrag fehlt.')
+    .int('Betrag in Cent erwartet.')
+    .refine((v) => v !== 0, 'Der Betrag darf nicht 0 sein.')
+    .refine((v) => Math.abs(v) <= 10_000_000_000, 'Der Betrag ist zu groß.'),
+})
+export type ProjectCostRequest = z.infer<typeof projectCostRequest>
+export const projectCostPatch = projectCostRequest.partial()
+
+export interface ProjectCostDto {
+  id: string
+  costDate: string
+  costType: CostType
+  description: string
+  netCents: number
+  createdBy: string
+}
+
+export interface PostCalculationDto {
+  /** Soll documents (like the Soll-Stunden); null = nothing to compare with. */
+  basis: ProjectFiguresDto['hoursBasis']
+  rows: { kind: CostType; plannedCents: number; actualCents: number; differenceCents: number }[]
+  /** Positions without Kalkulation, counted at VK. */
+  uncalculatedCents: number
+  uncalculatedCount: number
+  plannedTotalCents: number
+  actualTotalCents: number
+  incomingCents: number
+  manualCents: number
+  timesCents: number
+  plannedHours: string
+  /** Approved hours only. */
+  actualHours: string
+  /** Approved hours of people without Lohngruppe (not in the labor costs). */
+  unratedHours: string
+  /** Recorded but not yet approved hours (not in the labor costs). */
+  openHours: string
+  contractNetCents: number | null
+  billedNetCents: number
+  plannedContributionCents: number | null
+  actualContributionCents: number
+  costs: ProjectCostDto[]
+}

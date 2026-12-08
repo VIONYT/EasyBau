@@ -11,6 +11,7 @@ import { ProjectDiary, ProjectReports } from './diary'
 import { ProjectDocuments } from './documents'
 import { ProjectFiles } from './files'
 import { ProjectMeasurements } from './measurements'
+import { PostCalculationPanel } from './post-calculation'
 import { ProjectFiguresPanel } from './project-figures'
 import { ProjectForm, period, StatusBadge, useStatuses } from './projects'
 
@@ -216,6 +217,12 @@ export function ProjectScreen({
         <>
           <ProjectFiguresPanel projectId={project.id} />
           <ContractPanel projectId={project.id} navigate={navigate} />
+          {me.permissions.includes('price.view') ? (
+            <PostCalculationPanel
+              projectId={project.id}
+              canWrite={me.permissions.includes('project.write') && !project.archived}
+            />
+          ) : null}
         </>
       ) : null}
       {section === 'documents' ? (
