@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ## Unveröffentlicht
 
+### Behoben
+- CSV-Import von Kontakten und Stammdaten: Dateien über 1 MB wurden abgelehnt (Fehler 413), obwohl 5 bzw. 10 MB erlaubt sind.
+
 ### Neu
 - **Nachkalkulation (Migration 0058):** in der Projektübersicht Soll gegen Ist je Kostenart – Soll aus der Kalkulation von Auftrag und beauftragten Nachträgen (Positionen ohne Kalkulation zum Verkaufspreis), Ist aus freigegebenen Zeiten × Kostensatz der Lohngruppe, bestätigten Eingangsrechnungen und neu von Hand erfassten Projektkosten; Deckungsbeitrag Soll und Ist. Nur mit dem Recht, Preise zu sehen. Unter **Benutzer** lässt sich jeder Person eine Lohngruppe zuweisen.
 - **GAEB DA XML (Migration 0057):** Leistungsverzeichnisse der Ausschreibung (X83, auch X81/X82, Version 3.2 und 3.3) im Projekt unter „Dokumente › GAEB importieren“ als neues Angebot einlesen – mit Vorschau, Ordnungszahlen der Ausschreibung, Lang- und Kurztexten, Bedarfs-, Alternativ- und Pauschalpositionen. Unbekannte Einheiten verhindern den Import, bis sie angelegt sind. Das bepreiste Angebot lädt man als X84 (Angebotsabgabe) herunter. Die Struktur ist gegen die offiziellen GAEB-Schemas 3.2 und 3.3 geprüft; das X84 wird in der Version der Ausschreibung geschrieben, Ausführungsbeschreibungen werden als Hinweistext übernommen, entfallende Titel ausgelassen.

@@ -276,4 +276,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Kontakte CSV und Filter (integration
     })
     expect(records.find((r) => r.Nachname === 'Lack')).toMatchObject({ Funktion: 'Bauleitung' })
   })
+
+  it('accepts files larger than the default 1 MB body limit', async () => {
+    // ~2 MB of quoted CSV (escaped in JSON); a preview, nothing is saved.
+    const rows = Array.from({ length: 30_000 }, (_, n) => `"Müller ""${n}"" GmbH";"Weg ${n}"`)
+    const res = await admin.post('/api/v1/contacts/import', {
+      csv: `Firma;Straße\n${rows.join('\n')}`,
+    })
+    expect(res.statusCode, res.body.slice(0, 200)).not.toBe(413)
+  })
 })

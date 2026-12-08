@@ -284,9 +284,14 @@ export function registerCatalogCsvRoutes(app: FastifyInstance, services: Service
       .send(`﻿${body}`)
   })
 
-  app.post('/api/v1/catalog/import', async (request): Promise<CatalogImportResult> => {
-    const auth = requirePermission(request, 'catalog.write')
-    const input = parse(importCatalogCsvRequest, request.body)
-    return inTenant(services, auth, (tx) => importCatalog(tx, auth, input))
-  })
+  app.post(
+    '/api/v1/catalog/import',
+    // The CSV (≤ 10 MB) travels as JSON string: quotes and umlauts can double its size.
+    { bodyLimit: 21 * 1024 * 1024 },
+    async (request): Promise<CatalogImportResult> => {
+      const auth = requirePermission(request, 'catalog.write')
+      const input = parse(importCatalogCsvRequest, request.body)
+      return inTenant(services, auth, (tx) => importCatalog(tx, auth, input))
+    },
+  )
 }
