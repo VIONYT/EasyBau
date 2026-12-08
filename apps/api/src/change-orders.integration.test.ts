@@ -172,6 +172,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
     ])
     expect(result.totals).toMatchObject({ draftNetCents: 12_500, totalNetCents: 200_000 })
     await finalize(order.id)
+    // A new version stays a Mehrmengen-Nachtrag (the draft is discarded again).
+    const version = await admin.post(`/api/v1/documents/${order.id}/versions`, {})
+    expect(version.statusCode, version.body).toBe(201)
+    const linked = await h.adminSql<{ variance: string | null }[]>`
+      select variance_of_item_id as variance from document_item where document_id = ${version.json().id}`
+    expect(linked.map((l) => l.variance)).toEqual([wall?.id])
+    expect((await admin.delete(`/api/v1/documents/${version.json().id}`)).statusCode).toBe(204)
     expect((await setStatus(order.id, 'sent')).statusCode).toBe(200)
     result = await contractOf()
     expect(result.totals).toMatchObject({ offeredNetCents: 12_500, potentialNetCents: 212_500 })
@@ -312,5 +319,69 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
     expect(
       (await admin.post(`/api/v1/documents/${order.id}/status`, { status: 'accepted' })).statusCode,
     ).toBe(409)
+  })
+
+  it('keeps one Nachtrag number across versions and counts only the newest', async () => {
+    const v1 = await create({ type: 'change_order', basis: 'changed_work', reason: 'Neue Fliesen' })
+    await addItem(v1.id, {
+      shortText: 'Fliesen',
+      quantity: '10',
+      unitId: unit('m²'),
+      unitPriceCents: 4000,
+    })
+    const first = await finalize(v1.id)
+    const res = await admin.post(`/api/v1/documents/${v1.id}/versions`, {})
+    expect(res.statusCode, res.body).toBe(201)
+    const v2 = res.json() as DocumentDetail
+    expect(v2).toMatchObject({ version: 2, status: 'draft' })
+    expect(v2.changeOrderInfo?.reason).toBe('Neue Fliesen')
+    // A version keeps the type of its predecessor (number and decision hang on it).
+    expect(
+      (await admin.post(`/api/v1/documents/${v2.id}/convert`, { to: 'quote' })).statusCode,
+    ).toBe(409)
+    // The draft does not replace version 1 yet.
+    let orders = (await contractOf()).changeOrders.filter((o) => o.reason === 'Neue Fliesen')
+    expect(orders.map((o) => o.id)).toEqual([v1.id])
+    const fliesen = v2.items.find((i) => i.shortText === 'Fliesen')
+    await admin.patch(`/api/v1/documents/${v2.id}/items/${fliesen?.id}`, { quantity: '12' })
+    const second = await finalize(v2.id)
+    expect(second.number).toBe(`${first.number}-V2`)
+    orders = (await contractOf()).changeOrders.filter((o) => o.reason === 'Neue Fliesen')
+    expect(orders.map((o) => o.id)).toEqual([v2.id])
+    // Only the newest version is decided.
+    expect(
+      (await admin.post(`/api/v1/documents/${v1.id}/status`, { status: 'accepted' })).statusCode,
+    ).toBe(409)
+    const compare = await admin.get(`/api/v1/documents/${v2.id}/compare?with=${v1.id}`)
+    expect(compare.statusCode, compare.body).toBe(200)
+    expect(compare.json()).toMatchObject({
+      before: { id: v1.id, version: 1, netCents: 40_000 },
+      after: { id: v2.id, version: 2, netCents: 48_000 },
+      changes: [
+        {
+          change: 'changed',
+          fields: ['quantity', 'total'],
+          before: { shortText: 'Fliesen', quantity: '10.0000', totalCents: 40_000 },
+          after: { quantity: '12.0000', totalCents: 48_000 },
+        },
+      ],
+    })
+    expect(
+      (await admin.get(`/api/v1/documents/${v2.id}/compare?with=${contract.id}`)).statusCode,
+    ).toBe(409)
+    expect(
+      (await admin.post(`/api/v1/documents/${v2.id}/status`, { status: 'accepted' })).statusCode,
+    ).toBe(200)
+    // Decided: a change becomes a new Nachtrag.
+    expect((await admin.post(`/api/v1/documents/${v2.id}/versions`, {})).statusCode).toBe(409)
+    // The accepted version 2 is billable, although its positions descend from version 1.
+    const invoice = await create({
+      type: 'invoice',
+      invoiceKind: 'standard',
+      sourceDocumentId: v2.id,
+    })
+    const check = (await admin.get(`/api/v1/documents/${invoice.id}/finalize-check`)).json()
+    expect(JSON.stringify(check.errors)).not.toContain('nicht beauftragt')
+    await admin.delete(`/api/v1/documents/${invoice.id}`)
   })
 })

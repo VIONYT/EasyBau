@@ -44,6 +44,11 @@ export function ProjectFiguresPanel({ projectId }: { projectId: string }) {
           </p>
         </div>
         <div className="tile">
+          <h3>{t('fig.actualHours')}</h3>
+          <p className="amount-big">{`${formatInputNumber(figures.actualHours)} ${t('d.hours')}`}</p>
+          <p className="hint">{t('fig.actualHint')}</p>
+        </div>
+        <div className="tile">
           <h3>{t('fig.contract')}</h3>
           <p className="amount-big">{money(figures.contractNetCents)}</p>
           <p className="hint">{t('fig.net')}</p>

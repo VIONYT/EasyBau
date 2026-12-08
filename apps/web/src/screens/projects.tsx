@@ -381,6 +381,8 @@ export function ProjectForm({
     street: project?.site.street ?? '',
     postalCode: project?.site.postalCode ?? '',
     city: project?.site.city ?? '',
+    lat: project?.site.lat?.toString().replace('.', ',') ?? '',
+    lon: project?.site.lon?.toString().replace('.', ',') ?? '',
   })
   const [addressError, setAddressError] = useState<string | null>(null)
 
@@ -400,6 +402,7 @@ export function ProjectForm({
         return
       }
       setSite({
+        ...site,
         street: address.street ?? '',
         postalCode: address.postalCode ?? '',
         city: address.city ?? '',
@@ -407,6 +410,26 @@ export function ProjectForm({
     } catch (err) {
       setAddressError((err as ApiError).message)
     }
+  }
+
+  // Koordinaten für das Wetter: from the phone's location, rounded to about 10 m.
+  const takeLocation = () => {
+    setAddressError(null)
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        setSite({
+          ...site,
+          lat: position.coords.latitude.toFixed(5).replace('.', ','),
+          lon: position.coords.longitude.toFixed(5).replace('.', ','),
+        }),
+      () => setAddressError(t('projects.locationFailed')),
+      { enableHighAccuracy: true, timeout: 15000 },
+    )
+  }
+  const coordinate = (text: string) => {
+    if (!text.trim()) return null
+    const number = Number(text.trim().replace(',', '.'))
+    return Number.isFinite(number) ? number : text
   }
 
   const form = useForm(async (data) => {
@@ -423,6 +446,8 @@ export function ProjectForm({
         postalCode: site.postalCode,
         city: site.city,
         countryCode: 'DE',
+        lat: coordinate(site.lat),
+        lon: coordinate(site.lon),
       },
     }
     if (!project) return api<ProjectDetail>('POST', '/api/v1/projects', body)
@@ -498,6 +523,34 @@ export function ProjectForm({
             />
           </div>
         </div>
+        <div className="row">
+          <div className="field">
+            <label htmlFor="site-lat">{t('projects.lat')}</label>
+            <input
+              id="site-lat"
+              inputMode="decimal"
+              placeholder="52,37448"
+              value={site.lat}
+              onChange={(e) => setSite({ ...site, lat: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="site-lon">{t('projects.lon')}</label>
+            <input
+              id="site-lon"
+              inputMode="decimal"
+              placeholder="9,73855"
+              value={site.lon}
+              onChange={(e) => setSite({ ...site, lon: e.target.value })}
+            />
+          </div>
+        </div>
+        <p className="hint">{t('projects.coordinatesHint')}</p>
+        {'geolocation' in navigator ? (
+          <Button type="button" variant="ghost" width="natural" size="small" onClick={takeLocation}>
+            {t('projects.useLocation')}
+          </Button>
+        ) : null}
       </fieldset>
       <div className="row">
         <Field

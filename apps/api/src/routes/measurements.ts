@@ -520,6 +520,7 @@ export function registerMeasurementRoutes(app: FastifyInstance, services: Servic
         auth,
         input.clientSignatureAssetId,
         'clientSignatureAssetId',
+        'other',
       )
       await tx`
         update measurement_sheet set status = 'signed', signed_at = now(),

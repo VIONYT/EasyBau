@@ -49,7 +49,7 @@ Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort ver
 
 ## Aufbau der Oberfläche
 
-- **Kopfzeile:** Firmenname, Ihr Name, die **Suche** über alles (Projekte, Kontakte, Dokumente, Stammdaten, Eingangsrechnungen, Aufmaßblätter, Berichte samt Inhalt und Dateien der Ablage; genaue Treffer zuerst), **Benachrichtigungen** und **Abmelden**.
+- **Kopfzeile:** Firmenname, Ihr Name, die **Suche** über alles (Projekte, Kontakte, Dokumente samt ihrer Positionen (Kurz- und Langtext), Stammdaten, Eingangsrechnungen, Aufmaßblätter, Berichte samt Inhalt und Dateien der Ablage; genaue Treffer zuerst), **Benachrichtigungen** und **Abmelden**.
 - **Hauptbereiche:** Übersicht · Projekte · Rechnungen · Eingangsrechnungen · Kontakte · Stammdaten · Prüfung · Benutzer · Einstellungen · Sicherheit. Sie sehen nur die Bereiche, für die Ihre Rolle Rechte hat.
 - **Hinweisleiste** (gelb): fehlende Firmendaten, eine abgelaufene Postfach-Anmeldung o. Ä. – mit **Beheben** springen Sie direkt an die richtige Stelle.
 
@@ -57,7 +57,7 @@ Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort ver
 
 - **Offene Forderungen** – offen, überfällig, angemahnt; mit **Beträge ausblenden**, wenn jemand mitliest.
 - **Eingangsrechnungen zu prüfen**
-- **Heute auf der Baustelle** – Ihre Projekte, die heute laufen; **Bericht erfassen** öffnet direkt das Bautagebuch.
+- **Heute auf der Baustelle** – die Projekte, auf denen Sie heute eingeplant sind (Plantafel), sonst Ihre Projekte, die heute laufen; **Bericht erfassen** öffnet direkt das Bautagebuch. Hat das Projekt Koordinaten und hat der Betreiber das Wetter eingeschaltet, steht darunter das Wetter des Tages (6–18 Uhr).
 - **Offene Angebote und Nachträge** und **Zuletzt bearbeitete Projekte**.
 
 Ohne Netz zeigt die Übersicht die Baustellen und Projekte vom Gerät; Beträge erscheinen erst wieder mit Verbindung.
@@ -66,4 +66,8 @@ Ohne Netz zeigt die Übersicht die Baustellen und Projekte vom Gerät; Beträge 
 
 ## Benachrichtigungen
 
-EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.
+EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Für Regieberichte (Stundenlohnzettel) erinnert EasyBau die Projektmitglieder und wer den Bericht angelegt hat, wenn die Frist zum Vorlegen beim Auftraggeber (VOB/B § 15 Abs. 3) heute oder morgen endet oder vor höchstens einer Woche abgelaufen ist. Wer Eingangsrechnungen prüft, erfährt von jeder neuen Eingangsrechnung (hochgeladen oder per E-Mail eingegangen). Fristen in Berichten – etwa die Antwortfrist einer Bedenkenanzeige oder die Frist zur Mängelbeseitigung im Abnahmeprotokoll – melden sich genauso wie die Regiebericht-Frist. Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.
+
+**Per E-Mail:** Unten auf der Seite **Benachrichtigungen** wählen Sie je Art, was Sie zusätzlich per E-Mail an Ihre Anmeldeadresse bekommen (Standard: nichts). Das geht nur, wenn der E-Mail-Versand eingerichtet ist. Darunter wählen Sie, ob jede Benachrichtigung **sofort** als eigene E-Mail kommt oder **einmal täglich morgens** als Zusammenfassung. Fristen und überfällige Rechnungen prüft EasyBau jeden Morgen ab 6 Uhr für alle – auch wenn niemand die App geöffnet hat.
+
+**Push auf diesem Gerät:** Hat der Betreiber Push freigeschaltet, erscheint darunter **Auf diesem Gerät einschalten**. Danach kommen die gewählten Arten als Mitteilung auf den Sperrbildschirm von Handy oder PC, auch wenn EasyBau geschlossen ist; ein Tipp darauf öffnet die passende Seite. Auf dem iPhone geht das nur, wenn EasyBau über **Teilen › Zum Home-Bildschirm** hinzugefügt und von dort geöffnet wurde. Beim Abmelden schaltet EasyBau Push auf dem Gerät wieder aus.

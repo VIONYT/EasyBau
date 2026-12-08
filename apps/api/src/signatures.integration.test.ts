@@ -178,5 +178,25 @@ describe.skipIf(!process.env.DATABASE_URL)('Handschriftliche Unterschrift (integ
     const pdf = await admin.get(`${url}/pdf`)
     expect(pdf.statusCode).toBe(200)
     expect(pdf.headers['content-type']).toBe('application/pdf')
+    // The customer's signature, drawn on this device, never becomes the own one.
+    expect((await admin.put('/api/v1/me/signature', { assetId: clientAsset })).statusCode).toBe(400)
+    // The stored own signature stays usable even if the same image once served a customer.
+    const stored = await admin.put('/api/v1/me/signature', { assetId: mine })
+    expect(stored.statusCode, stored.body).toBe(200)
+    const report = async (reportDate: string) =>
+      (
+        await admin.post(`/api/v1/projects/${projectId}/reports`, { reportDate })
+      ).json() as ReportDetail
+    const asClient = await admin.post(`/api/v1/reports/${(await report('2026-11-12')).id}/sign`, {
+      signatures: [
+        { role: 'contractor', name: 'Chef' },
+        { role: 'client', name: 'Frau Berger', signatureAssetId: mine },
+      ],
+    })
+    expect(asClient.statusCode, asClient.body).toBe(200)
+    const own = await admin.post(`/api/v1/reports/${(await report('2026-11-13')).id}/sign`, {
+      signatures: [{ role: 'contractor', name: 'Chef', signatureAssetId: mine }],
+    })
+    expect(own.statusCode, own.body).toBe(200)
   })
 })

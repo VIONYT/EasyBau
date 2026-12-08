@@ -1,6 +1,7 @@
 import type {
   CatalogFolder,
   CatalogItem,
+  CatalogPriceChange,
   ImportResult,
   Me,
   SupplierArticle,
@@ -8,7 +9,7 @@ import type {
   UnitSummary,
 } from '@easybau/schemas'
 import { COST_KINDS } from '@easybau/schemas/constants'
-import { Button, buttonClass } from '@easybau/ui'
+import { Button, buttonClass, DataTable } from '@easybau/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, uploadFile } from '../api'
 import {
@@ -99,7 +100,11 @@ function ItemList({
   const [folders, setFolders] = useState<CatalogFolder[]>([])
   const [folderId, setFolderId] = useState('')
   const [query, setQuery] = useState('')
-  const [editing, setEditing] = useState<CatalogItem | 'new' | null>(initial ?? null)
+  // An archived entry opened from the search shows in the list of archived ones (not editable).
+  const [archived, setArchived] = useState(Boolean(initial?.archivedAt))
+  const [editing, setEditing] = useState<CatalogItem | 'new' | null>(
+    initial && !initial.archivedAt ? initial : null,
+  )
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -107,10 +112,11 @@ function ItemList({
     const params = new URLSearchParams({ kind })
     if (folderId) params.set('folderId', folderId)
     if (query.trim()) params.set('q', query.trim())
+    if (archived) params.set('archived', 'true')
     api<CatalogItem[]>('GET', `/api/v1/catalog/items?${params}`)
       .then(setItems)
       .catch((err: ApiError) => setError(err.message))
-  }, [kind, folderId, query])
+  }, [kind, folderId, query, archived])
 
   useEffect(() => {
     const timer = setTimeout(reload, 200)
@@ -122,15 +128,22 @@ function ItemList({
       .catch(() => undefined)
   }, [kind])
 
-  const remove = async (item: CatalogItem) => {
-    if (!window.confirm(t('c.deleteConfirm'))) return
+  const run = async (action: () => Promise<unknown>) => {
+    setError(null)
     try {
-      await api('DELETE', `/api/v1/catalog/items/${item.id}`)
+      await action()
       reload()
     } catch (err) {
       setError((err as ApiError).message)
     }
   }
+  const remove = (item: CatalogItem) => {
+    if (window.confirm(t('c.deleteConfirm'))) {
+      void run(() => api('DELETE', `/api/v1/catalog/items/${item.id}`))
+    }
+  }
+  const setItemArchived = (item: CatalogItem, archive: boolean) =>
+    run(() => api('POST', `/api/v1/catalog/items/${item.id}/${archive ? 'archive' : 'unarchive'}`))
 
   return (
     <div>
@@ -196,14 +209,32 @@ function ItemList({
             ))}
           </select>
         ) : null}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={archived}
+            onChange={(e) => setArchived(e.target.checked)}
+          />
+          <span>{t('c.showArchived')}</span>
+        </label>
       </div>
       <FormError>{error}</FormError>
       {!items ? <p className="muted">{t('common.loading')}</p> : null}
-      {items && !items.length ? <p className="muted">{t('c.empty')}</p> : null}
+      {items && !items.length ? (
+        <p className="muted">{archived ? t('c.emptyArchived') : t('c.empty')}</p>
+      ) : null}
       {items?.length ? (
         <ul className="list">
           {items.map((item) => (
             <li key={item.id} className="list-row">
+              {item.imageAssetId ? (
+                <img
+                  className="catalog-thumb"
+                  src={`/api/v1/assets/${item.imageAssetId}`}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : null}
               <span>
                 <strong>{item.shortText}</strong>
                 {item.source === 'datanorm' ? (
@@ -223,7 +254,30 @@ function ItemList({
                     .join(' · ')}
                 </span>
               </span>
-              {canWrite ? (
+              {canWrite && item.archivedAt ? (
+                <span className="actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    width="natural"
+                    size="small"
+                    onClick={() => setItemArchived(item, false)}
+                  >
+                    {t('c.restore')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    width="natural"
+                    size="icon"
+                    danger
+                    aria-label={`${t('common.delete')}: ${item.shortText}`}
+                    onClick={() => remove(item)}
+                  >
+                    ✕
+                  </Button>
+                </span>
+              ) : canWrite ? (
                 <span className="actions">
                   <Button
                     type="button"
@@ -238,12 +292,10 @@ function ItemList({
                     type="button"
                     variant="ghost"
                     width="natural"
-                    size="icon"
-                    danger
-                    aria-label={`${t('common.delete')}: ${item.shortText}`}
-                    onClick={() => remove(item)}
+                    size="small"
+                    onClick={() => setItemArchived(item, true)}
                   >
-                    ✕
+                    {t('c.archive')}
                   </Button>
                 </span>
               ) : null}
@@ -263,6 +315,55 @@ interface ComponentInput {
   cost: string
   markup: string
   wageGroupId?: string | null
+}
+
+/** Bild an Stammdaten: shown in the catalog only, never in documents. */
+function ItemImage({ item }: { item: CatalogItem }) {
+  const [assetId, setAssetId] = useState(item.imageAssetId)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (action: () => Promise<CatalogItem>) => {
+    setError(null)
+    try {
+      setAssetId((await action()).imageAssetId)
+    } catch (err) {
+      setError((err as ApiError).message)
+    }
+  }
+  return (
+    <div className="field">
+      <label htmlFor="ci-image">{t('c.image')}</label>
+      {assetId ? (
+        <img className="catalog-image" src={`/api/v1/assets/${assetId}`} alt={item.shortText} />
+      ) : null}
+      <input
+        id="ci-image"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) {
+            void run(() => uploadFile<CatalogItem>(`/api/v1/catalog/items/${item.id}/image`, file))
+          }
+        }}
+      />
+      <p className="hint">{t('c.imageHint')}</p>
+      {assetId ? (
+        <Button
+          type="button"
+          variant="ghost"
+          width="natural"
+          size="small"
+          onClick={() =>
+            run(() => api<CatalogItem>('DELETE', `/api/v1/catalog/items/${item.id}/image`))
+          }
+        >
+          {t('c.imageRemove')}
+        </Button>
+      ) : null}
+      <FormError>{error}</FormError>
+    </div>
+  )
 }
 
 function ItemForm({
@@ -379,6 +480,7 @@ function ItemForm({
         {item ? t('common.edit') : kind === 'service' ? t('c.newService') : t('c.newMaterial')}
       </h2>
       {input('shortText', t('c.shortText'))}
+      {item ? <ItemImage item={item} /> : null}
       <div className="field">
         <label htmlFor="ci-longText">{t('c.longText')}</label>
         <textarea
@@ -566,7 +668,68 @@ function ItemForm({
           {t('common.cancel')}
         </Button>
       </div>
+      {item ? <PriceHistory itemId={item.id} /> : null}
     </div>
+  )
+}
+
+/** Preisverlauf (migration 0065): loaded when opened; EK only with price.view (null otherwise). */
+function PriceHistory({ itemId }: { itemId: string }) {
+  const [rows, setRows] = useState<CatalogPriceChange[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => {
+    if (rows) return
+    api<CatalogPriceChange[]>('GET', `/api/v1/catalog/items/${itemId}/prices`)
+      .then(setRows)
+      .catch((err: ApiError) => setError(err.message))
+  }
+  const withCost = rows?.some((r) => r.costCents !== null) ?? false
+  return (
+    <details className="price-history" onToggle={(e) => e.currentTarget.open && load()}>
+      <summary>{t('c.priceHistory')}</summary>
+      <FormError>{error}</FormError>
+      {rows ? (
+        <DataTable
+          caption={t('c.priceHistory')}
+          rows={rows}
+          rowKey={(r) => `${r.changedAt}|${r.priceCents}|${r.costCents}`}
+          empty={<p className="muted">{t('c.priceHistoryEmpty')}</p>}
+          columns={[
+            {
+              key: 'at',
+              header: t('c.priceSince'),
+              rowHeader: true,
+              cell: (r) => (
+                <>
+                  {formatDateTime(r.changedAt, 'date')}
+                  <span className="hint">
+                    {[t(`c.priceSource.${r.source}` as TextKey), r.changedBy]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </>
+              ),
+            },
+            ...(withCost
+              ? [
+                  {
+                    key: 'cost',
+                    header: t('c.costShort'),
+                    numeric: true,
+                    cell: (r: CatalogPriceChange) => formatCents(r.costCents ?? 0),
+                  },
+                ]
+              : []),
+            {
+              key: 'price',
+              header: t('c.priceShort'),
+              numeric: true,
+              cell: (r) => formatCents(r.priceCents),
+            },
+          ]}
+        />
+      ) : null}
+    </details>
   )
 }
 

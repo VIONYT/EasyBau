@@ -56,6 +56,8 @@ export interface LetterPdfInput {
     /** Bezahlcode (GiroCode / EPC-QR): payload to encode and the lines printed next to it. */
     paymentQr?: { payload: string; lines: string[] } | null
     closing: string | null
+    /** Signature lines after the closing text (Lieferschein: Empfangsbestätigung). */
+    closingSignatures?: Extract<LetterBlock, { kind: 'signatures' }>['items']
     /** Building blocks of Aufmaßblatt and Berichte (rendered after the intro). */
     blocks: LetterBlock[]
   }

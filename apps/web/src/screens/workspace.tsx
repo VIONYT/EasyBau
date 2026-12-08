@@ -6,6 +6,7 @@ import { Field, FormError, optional, useForm } from '../forms'
 import { t, tf } from '../i18n'
 import { hasWaitingChanges } from '../offline/client'
 import { OfflineBar } from '../offline/OfflineBar'
+import { disablePush, registerPush } from '../push'
 import { type Navigate, parseRoute, type Route, useRoute } from '../router'
 import { AuditScreen } from './audit'
 import { Catalog } from './catalog'
@@ -21,14 +22,18 @@ import { PrintScreen } from './print'
 import { ProjectScreen } from './project'
 import { Projects } from './projects'
 import { ReportScreen } from './report'
+import { Schedule } from './schedule'
 import { NotificationsScreen, SearchBox, SearchScreen, useNotifications } from './search'
 import { Security } from './security'
 import { Settings } from './settings'
+import { TimeScreen } from './time'
 import { Users } from './users'
 
 type Tab =
   | 'dashboard'
   | 'projects'
+  | 'schedule'
+  | 'time'
   | 'invoices'
   | 'incoming'
   | 'contacts'
@@ -57,6 +62,10 @@ export function Workspace({
   useEffect(() => {
     if (locked && route.view !== 'security') navigate({ view: 'security' })
   }, [locked, route.view, navigate])
+  // Push belongs to the login session: a device that already allows push registers again.
+  useEffect(() => {
+    if (!locked) registerPush().catch(() => undefined)
+  }, [locked])
   const current: Route = locked ? { view: 'security' } : route
   const notifications = useNotifications()
   const activeTab: Tab | null =
@@ -74,6 +83,13 @@ export function Workspace({
   const tabs: { key: Tab; label: string; visible: boolean }[] = [
     { key: 'dashboard', label: t('nav.dashboard'), visible: !locked },
     { key: 'projects', label: t('nav.projects'), visible: !locked },
+    { key: 'schedule', label: t('nav.schedule'), visible: !locked },
+    {
+      key: 'time',
+      label: t('nav.time'),
+      visible:
+        !locked && ['time.own', 'time.team', 'time.others'].some((p) => me.permissions.includes(p)),
+    },
     {
       key: 'invoices',
       label: t('nav.invoices'),
@@ -113,6 +129,7 @@ export function Workspace({
   ]
   const logout = async () => {
     if ((await hasWaitingChanges()) && !window.confirm(t('off.logoutWaiting'))) return
+    await disablePush().catch(() => undefined)
     await api('POST', '/api/v1/auth/logout').catch(() => undefined)
     window.history.replaceState(null, '', '/')
     onLogout()
@@ -206,6 +223,8 @@ export function Workspace({
           />
         ) : null}
         {current.view === 'projects' ? <Projects me={me} navigate={navigate} /> : null}
+        {current.view === 'schedule' ? <Schedule me={me} navigate={navigate} /> : null}
+        {current.view === 'time' ? <TimeScreen me={me} /> : null}
         {current.view === 'project' ? (
           <ProjectScreen me={me} id={current.id} section={current.section} navigate={navigate} />
         ) : null}

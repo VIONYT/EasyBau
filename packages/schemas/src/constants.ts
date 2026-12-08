@@ -168,3 +168,14 @@ export const FILE_NAME_PLACEHOLDERS = [
   'Datum',
   'Jahr',
 ] as const
+
+/** Arten von Benachrichtigungen (each can also go out by e-mail, chosen per person). */
+export const NOTIFICATION_KINDS = [
+  'invoice_overdue',
+  'change_order_decided',
+  'report_signed',
+  'daywork_deadline',
+  'assignment_planned',
+  'incoming_invoice',
+  'report_deadline',
+] as const

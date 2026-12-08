@@ -8,9 +8,10 @@ import {
   letterheadRequest,
 } from '@easybau/schemas'
 import { TooLargeError } from '@easybau/storage'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
+  type AuthContext,
   inTenant,
   projectVisibility,
   requireAuth,
@@ -157,6 +158,58 @@ function imageType(head: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' | nu
   return null
 }
 
+/**
+ * Stores an uploaded image (raw bytes, PNG/JPEG/WebP, at most 2 MB) as a `tenant_asset` of `kind`;
+ * the same picture uploaded again is the same asset. `what` names it in messages („Logo“, „Bild“).
+ */
+export async function receiveImage(
+  request: FastifyRequest,
+  services: Services,
+  auth: AuthContext,
+  kind: 'logo' | 'catalog_image',
+  what: string,
+): Promise<string> {
+  const body = request.body
+  if (!(body instanceof Readable)) {
+    throw new HttpError(415, 'Bitte das Bild als application/octet-stream senden.')
+  }
+  const tooLarge = () => new HttpError(413, `Das ${what} ist zu groß (höchstens 2 MB).`)
+  if (Number(request.headers['content-length'] ?? 0) > LOGO_MAX_BYTES) {
+    body.resume()
+    throw tooLarge()
+  }
+  let pending: Awaited<ReturnType<typeof services.storage.receive>>
+  try {
+    pending = await services.storage.receive(body, { maxBytes: LOGO_MAX_BYTES })
+  } catch (error) {
+    body.resume()
+    if (error instanceof TooLargeError) throw tooLarge()
+    throw error
+  }
+  try {
+    const mime = imageType(pending.head)
+    if (!mime) throw new HttpError(415, `Als ${what} sind PNG, JPEG oder WebP erlaubt.`)
+    const upload = pending
+    return await inTenant(services, auth, async (tx) => {
+      const [existing] = await tx<{ id: string; kind: string }[]>`
+        select id, kind from tenant_asset where sha256 = ${upload.sha256}`
+      if (existing?.kind === kind) return existing.id
+      if (existing) throw new HttpError(409, `Dieses Bild kann nicht als ${what} verwendet werden.`)
+      const [ids] = await tx<{ id: string }[]>`select uuid_v7() as id`
+      const assetId = (ids as { id: string }).id
+      const key = `${auth.tenantId}/assets/${assetId}`
+      await tx`
+        insert into tenant_asset (id, tenant_id, kind, storage_key, sha256, mime_type, size_bytes, created_by)
+        values (${assetId}, ${auth.tenantId}, ${kind}, ${key}, ${upload.sha256}, ${mime},
+                ${upload.sizeBytes}, ${auth.userId})`
+      await upload.commit(key)
+      return assetId
+    })
+  } finally {
+    await pending.discard()
+  }
+}
+
 const assetParam = z.object({ id: z.uuid('Ungültige ID.') })
 
 export function registerLetterheadRoutes(app: FastifyInstance, services: Services) {
@@ -194,52 +247,12 @@ export function registerLetterheadRoutes(app: FastifyInstance, services: Service
   // Logo upload: raw bytes (application/octet-stream), PNG, JPEG or WebP, at most 2 MB.
   app.post('/api/v1/settings/letterhead/logo', async (request, reply) => {
     const auth = requirePermission(request, 'settings.write')
-    const body = request.body
-    if (!(body instanceof Readable)) {
-      throw new HttpError(415, 'Bitte das Bild als application/octet-stream senden.')
-    }
-    const tooLarge = () => new HttpError(413, 'Das Logo ist zu groß (höchstens 2 MB).')
-    if (Number(request.headers['content-length'] ?? 0) > LOGO_MAX_BYTES) {
-      body.resume()
-      throw tooLarge()
-    }
-    let pending: Awaited<ReturnType<typeof services.storage.receive>>
-    try {
-      pending = await services.storage.receive(body, { maxBytes: LOGO_MAX_BYTES })
-    } catch (error) {
-      body.resume()
-      if (error instanceof TooLargeError) throw tooLarge()
-      throw error
-    }
-    try {
-      const mime = imageType(pending.head)
-      if (!mime) {
-        throw new HttpError(415, 'Als Logo sind PNG, JPEG oder WebP erlaubt.')
-      }
-      const upload = pending
-      const asset = await inTenant(services, auth, async (tx) => {
-        const [existing] = await tx<{ id: string; kind: string }[]>`
-          select id, kind from tenant_asset where sha256 = ${upload.sha256}`
-        if (existing?.kind === 'logo') return existing
-        if (existing) throw new HttpError(409, 'Dieses Bild kann nicht als Logo verwendet werden.')
-        const [ids] = await tx<{ id: string }[]>`select uuid_v7() as id`
-        const assetId = (ids as { id: string }).id
-        const key = `${auth.tenantId}/assets/${assetId}`
-        await tx`
-          insert into tenant_asset (id, tenant_id, kind, storage_key, sha256, mime_type, size_bytes, created_by)
-          values (${assetId}, ${auth.tenantId}, 'logo', ${key}, ${upload.sha256}, ${mime},
-                  ${upload.sizeBytes}, ${auth.userId})`
-        await upload.commit(key)
-        return { id: assetId }
-      })
-      return reply.status(201).send({ assetId: asset.id, url: `/api/v1/assets/${asset.id}` })
-    } finally {
-      await pending.discard()
-    }
+    const assetId = await receiveImage(request, services, auth, 'logo', 'Logo')
+    return reply.status(201).send({ assetId, url: `/api/v1/assets/${assetId}` })
   })
 
   // Company assets: the logo and attachments for every member. A handwritten signature only for
-  // the person who drew it and for people who can see a report or Aufmaßblatt signed with it
+  // the person who drew it and for people who can see a report, Aufmaßblatt or Lieferschein signed with it
   // (security audit run-1: before, every member could download every signature).
   app.get('/api/v1/assets/:id', async (request, reply) => {
     const auth = requireAuth(request)
@@ -255,7 +268,11 @@ export function registerLetterheadRoutes(app: FastifyInstance, services: Service
                           where s.image_asset_id = a.id and ${projectVisibility(tx, auth)})
                or exists (select 1 from measurement_sheet m join project p on p.id = m.project_id
                           where a.id in (m.contractor_signature_asset_id, m.client_signature_asset_id)
-                            and ${projectVisibility(tx, auth)}))`
+                            and ${projectVisibility(tx, auth)})
+               or ${auth.permissions.has('document.read')} and exists (
+                          select 1 from delivery_receipt s join document d on d.id = s.document_id
+                          join project p on p.id = d.project_id
+                          where s.signature_asset_id = a.id and ${projectVisibility(tx, auth)}))`
       return row
     })
     if (!asset) throw notFound('Das Bild')

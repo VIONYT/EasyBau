@@ -35,6 +35,12 @@ import { Field, FormError, optional, SelectField, TextArea, useForm, value } fro
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
 import { articlePrice } from './catalog'
+import {
+  DeliveryNoteApplyPanel,
+  DeliveryNoteCancel,
+  DeliveryNoteStatus,
+  DeliveryReceiptPanel,
+} from './delivery-notes'
 import { DocumentEmailPanel } from './document-email'
 import { documentLabel, StatusChip } from './documents'
 import { DunningPanel } from './dunning'
@@ -48,6 +54,7 @@ import {
   TargetPricePanel,
   VersionsPanel,
 } from './offer-tools'
+import { PaymentPlanPanel } from './payment-plan'
 import { ReceivablePanel } from './payments'
 import { ReportApplyPanel } from './report-apply'
 
@@ -173,6 +180,13 @@ export function DocumentScreen({ me, id, navigate }: { me: Me; id: string; navig
           canWrite={me.permissions.includes('document.write')}
           apply={apply}
           navigate={navigate}
+        />
+      ) : null}
+      {doc.type === 'order_confirmation' ? (
+        <PaymentPlanPanel
+          doc={doc}
+          canWrite={me.permissions.includes('document.write')}
+          openDocument={(docId) => navigate({ view: 'document', id: docId })}
         />
       ) : null}
       <VersionsPanel
@@ -762,7 +776,10 @@ function Positions({
         </Button>
       ) : null}
       {editable && !adding && doc.type === 'invoice' && doc.invoiceKind !== 'cancellation' ? (
-        <ReportApplyPanel doc={doc} apply={apply} />
+        <>
+          <ReportApplyPanel doc={doc} apply={apply} />
+          <DeliveryNoteApplyPanel doc={doc} apply={apply} />
+        </>
       ) : null}
       {editable && picking ? (
         <CatalogPicker doc={doc} titles={titles} apply={apply} onClose={() => setPicking(false)} />
@@ -1323,6 +1340,8 @@ function DocumentActions({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
+  const [receiving, setReceiving] = useState(false)
+  const [cancellingNote, setCancellingNote] = useState(false)
   const [cancelling, setCancelling] = useState<'cancel' | 'correct' | null>(null)
   const [partial, setPartial] = useState<string[] | null>(null)
   const cancellable =
@@ -1368,6 +1387,15 @@ function DocumentActions({
           </a>
         </>
       )}
+      {doc.gaeb && doc.type === 'quote' ? (
+        <a
+          className={buttonClass({ variant: 'ghost', width: 'natural' })}
+          href={`/api/v1/documents/${doc.id}/gaeb.x84`}
+          download
+        >
+          {t('gaeb.download')}
+        </a>
+      ) : null}
       {(doc.purgedAt ? [] : (doc.einvoice?.files ?? [])).map((file) => (
         <a
           key={file.format}
@@ -1386,6 +1414,16 @@ function DocumentActions({
           onClick={() => run('finalize', undefined, t('q.finalizeConfirm'))}
         >
           {t('q.finalize')}
+        </Button>
+      ) : null}
+      {canWrite && doc.status === 'draft' && doc.type === 'delivery_note' && !receiving ? (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => setReceiving(true)}
+        >
+          {t('dn.receiptOpen')}
         </Button>
       ) : null}
       {canWrite && offer && doc.status === 'finalized' ? (
@@ -1489,6 +1527,31 @@ function DocumentActions({
           {t('inv.finalize')}
         </Button>
       ) : null}
+      {canCancel &&
+      doc.type === 'delivery_note' &&
+      (doc.status === 'finalized' || doc.status === 'sent') &&
+      !doc.deliveryNote?.billedIn &&
+      !cancellingNote ? (
+        <Button
+          type="button"
+          variant="ghost"
+          width="natural"
+          danger
+          onClick={() => setCancellingNote(true)}
+        >
+          {t('inv.cancel')}
+        </Button>
+      ) : null}
+      {cancellingNote ? (
+        <DeliveryNoteCancel
+          doc={doc}
+          onDone={(result) => {
+            setCancellingNote(false)
+            apply(result)
+          }}
+          onCancel={() => setCancellingNote(false)}
+        />
+      ) : null}
       {cancellable && !cancelling ? (
         <>
           <Button
@@ -1533,6 +1596,7 @@ function DocumentActions({
         </p>
       ) : null}
       {doc.status === 'draft' && !billed ? <p className="hint">{t('q.finalizeHint')}</p> : null}
+      <DeliveryNoteStatus doc={doc} openDocument={(id) => navigate({ view: 'document', id })} />
       {billed && doc.status === 'draft' && !canFinalize ? (
         <p className="hint">{t('inv.noPermission')}</p>
       ) : null}
@@ -1550,6 +1614,16 @@ function DocumentActions({
             }
           }}
           onCancel={() => setCancelling(null)}
+        />
+      ) : null}
+      {receiving ? (
+        <DeliveryReceiptPanel
+          doc={doc}
+          onDone={(result) => {
+            setReceiving(false)
+            apply(result)
+          }}
+          onCancel={() => setReceiving(false)}
         />
       ) : null}
       {finalizing ? (

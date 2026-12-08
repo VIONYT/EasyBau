@@ -117,6 +117,8 @@ export function ContactEditor({
           color: value(data, 'useColor') ? value(data, 'color') : null,
           description: nullable(data, 'description'),
           ...(canReadSettings ? { paymentTermId: nullable(data, 'paymentTermId') } : {}),
+          retentionPercent: nullable(data, 'retentionPercent'),
+          constructionLevyPercent: nullable(data, 'constructionLevyPercent'),
           taxMode: value(data, 'taxMode'),
           vatId: nullable(data, 'vatId'),
           buyerReference: nullable(data, 'buyerReference'),
@@ -490,6 +492,24 @@ export function ContactEditor({
               ]}
             />
           ) : null}
+          <div className="row">
+            <Field
+              label={t('inv.retention')}
+              name="retentionPercent"
+              inputMode="decimal"
+              hint={t('contacts.invoiceDefault')}
+              defaultValue={c.retentionPercent?.replace('.', ',') ?? ''}
+              error={form.fieldErrors.retentionPercent}
+            />
+            <Field
+              label={t('inv.levy')}
+              name="constructionLevyPercent"
+              inputMode="decimal"
+              hint={t('contacts.invoiceDefault')}
+              defaultValue={c.constructionLevyPercent?.replace('.', ',') ?? ''}
+              error={form.fieldErrors.constructionLevyPercent}
+            />
+          </div>
           <SelectField
             label={t('doc.taxMode')}
             name="taxMode"

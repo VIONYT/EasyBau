@@ -9,6 +9,7 @@ import type {
   Me,
   Page,
   ProjectSummary,
+  TimePosition,
 } from '@easybau/schemas'
 import { COST_TYPES, INCOMING_UPLOAD_EXTENSIONS } from '@easybau/schemas/constants'
 import { Button, buttonClass, DataTable } from '@easybau/ui'
@@ -18,6 +19,7 @@ import { centsToInput, formatBytes, formatCents, formatDateTime, parseEuro } fro
 import { FormError } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
+import { PositionSelect } from './post-calculation'
 
 /**
  * Eingangsrechnungen (P1.11): receive PDF/ZUGFeRD/XRechnung/photos, review ("Zu prüfen") with
@@ -384,6 +386,8 @@ interface AllocationRow {
   description: string
   /** Kostenzuweisung je Rechnungsposition (e-invoice line). */
   lineId: string | null
+  /** Contract position of the project (Nachkalkulation je Position). */
+  itemId: string | null
 }
 interface Form {
   documentKind: 'invoice' | 'credit_note'
@@ -435,6 +439,7 @@ function formOf(d: IncomingInvoiceDetail): Form {
       net: centsToInput(a.netCents),
       description: a.description ?? '',
       lineId: a.lineId,
+      itemId: a.documentItemId,
     })),
   }
 }
@@ -478,6 +483,7 @@ function requestOf(form: Form) {
         netCents: cents(a.net),
         description: a.description,
         lineId: a.lineId,
+        documentItemId: a.target.startsWith('p:') ? a.itemId : null,
       })),
   }
 }
@@ -1000,6 +1006,7 @@ function ReviewForm({
           net: open ? centsToInput(open.rest) : '',
           description: '',
           lineId: null,
+          itemId: null,
         },
       ],
     })
@@ -1030,6 +1037,7 @@ function ReviewForm({
           net: centsToInput(Number(spread.netCents[index])),
           description: [l.id ?? String(index + 1), l.name].filter(Boolean).join(' '),
           lineId: l.id ?? String(index + 1),
+          itemId: null,
         })),
         // Allowances/charges that fit no line stay a row of their own, to be assigned by hand.
         ...spread.rest.map((r) => ({
@@ -1040,6 +1048,7 @@ function ReviewForm({
           net: centsToInput(Number(r.netCents)),
           description: t(r.netCents < 0n ? 'in.restAllowance' : 'in.restCharge'),
           lineId: null,
+          itemId: null,
         })),
       ],
     })
@@ -1209,7 +1218,7 @@ function ReviewForm({
                 id={`${id}-t-${a.key}`}
                 className="select"
                 value={a.target}
-                onChange={(e) => setAllocation(a.key, { target: e.target.value })}
+                onChange={(e) => setAllocation(a.key, { target: e.target.value, itemId: null })}
               >
                 <option value="">{t('in.chooseTarget')}</option>
                 <optgroup label={t('in.projects')}>
@@ -1267,6 +1276,13 @@ function ReviewForm({
                 error={errors[`allocations.${index}`]}
               />
             </div>
+            {a.target.startsWith('p:') ? (
+              <AllocationPosition
+                projectId={a.target.slice(2)}
+                value={a.itemId}
+                onChange={(itemId) => setAllocation(a.key, { itemId })}
+              />
+            ) : null}
             <div className="row">
               <Text
                 label={t('in.description')}
@@ -1477,4 +1493,34 @@ function PaymentPanel({
       </div>
     </div>
   )
+}
+
+const positionsByProject = new Map<string, Promise<TimePosition[]>>()
+
+/** Optional contract position of an allocation; only shown when the project has a contract. */
+function AllocationPosition({
+  projectId,
+  value,
+  onChange,
+}: {
+  projectId: string
+  value: string | null
+  onChange: (itemId: string | null) => void
+}) {
+  const [positions, setPositions] = useState<TimePosition[]>([])
+  useEffect(() => {
+    let cached = positionsByProject.get(projectId)
+    if (!cached) {
+      cached = api<TimePosition[]>('GET', `/api/v1/projects/${projectId}/time-positions`).catch(
+        () => [],
+      )
+      positionsByProject.set(projectId, cached)
+    }
+    let live = true
+    cached.then((list) => live && setPositions(list))
+    return () => {
+      live = false
+    }
+  }, [projectId])
+  return <PositionSelect positions={positions} value={value} onChange={onChange} />
 }

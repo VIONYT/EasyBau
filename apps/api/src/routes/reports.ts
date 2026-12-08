@@ -34,6 +34,7 @@ import { storeUploadedFile } from './files.js'
 import { notify, projectMembersExcept } from './notifications.js'
 import { todayOf } from './receivable-state.js'
 import { ownSignature } from './signatures.js'
+import { visible } from './time-entries.js'
 
 const projectParam = z.object({ id: z.uuid('Ungültige ID.') })
 const reportParam = z.object({ id: z.uuid('Ungültige ID.') })
@@ -264,6 +265,7 @@ async function lockOpen(tx: Tx, auth: AuthContext, id: string) {
 /** Initial values; staff is prefilled from the project team and the company working hours. */
 async function initialData(
   tx: Tx,
+  auth: AuthContext,
   projectId: string,
   date: string,
   sections: ReportSection[],
@@ -282,6 +284,20 @@ async function initialData(
       case 'staff': {
         let rows: StaffValue['rows'] = []
         if (section.transferTimes) {
+          // Recorded times of the day (Zeiterfassung) first; a reversal cancels its original.
+          rows = await tx<StaffValue['rows']>`
+            select u.display_name as name, u.id as "userId",
+                   trim_scale(round(sum(case when t.reverses_entry_id is null then t.minutes
+                                             else -t.minutes end) / 60.0, 2))::text as hours,
+                   null as activity
+            from time_entry t join app_user u on u.id = t.user_id
+            where t.project_id = ${projectId} and t.work_date = ${date}::date
+              and ${visible(tx, auth, 't')}
+            group by u.id, u.display_name
+            having sum(case when t.reverses_entry_id is null then t.minutes else -t.minutes end) > 0
+            order by u.display_name`
+        }
+        if (section.transferTimes && !rows.length) {
           rows = await tx<StaffValue['rows']>`
             select u.display_name as name, u.id as "userId", coalesce((
               select trim_scale(round((extract(epoch from (w.end_time - w.start_time)) / 3600
@@ -425,7 +441,7 @@ export function registerReportRoutes(app: FastifyInstance, services: Services) {
       }
       const [today] = await tx<{ d: string }[]>`select to_char(current_date, 'YYYY-MM-DD') as d`
       const date = input.reportDate ?? (today as { d: string }).d
-      const data = await initialData(tx, id, date, template.sections)
+      const data = await initialData(tx, auth, id, date, template.sections)
       const [created] = await tx<{ id: string }[]>`
         insert into report (id, tenant_id, project_id, template_id, report_date, data, created_by)
         values (coalesce(${input.id ?? null}::uuid, uuid_v7()), ${auth.tenantId}, ${id}, ${template.id}, ${date},
@@ -612,6 +628,7 @@ export function registerReportRoutes(app: FastifyInstance, services: Services) {
           auth,
           signature.signatureAssetId,
           `signatures.${index}.signatureAssetId`,
+          signature.role === 'contractor' ? 'self' : 'other',
         )
         await tx`
           insert into report_signature (tenant_id, report_id, signer_name, signer_role, image_asset_id)

@@ -25,6 +25,7 @@ import {
 import {
   type CatalogFolder,
   type CatalogItem,
+  type CatalogPriceChange,
   catalogFolderRequest,
   catalogListQuery,
   createCatalogItemRequest,
@@ -52,6 +53,7 @@ import {
   sendDocument,
   unitSnapshot,
 } from './documents.js'
+import { receiveImage } from './letterhead.js'
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
 
@@ -176,7 +178,12 @@ export function forViewer(item: StoredCatalogItem, auth: AuthContext): CatalogIt
   return { ...item, costCents: null, markupPercent: null, components: [] }
 }
 
-export async function loadItem(tx: Tx, id: string): Promise<StoredCatalogItem | null> {
+/** Archived entries only where asked (detail view, archive actions), never for new positions. */
+export async function loadItem(
+  tx: Tx,
+  id: string,
+  includeArchived = false,
+): Promise<StoredCatalogItem | null> {
   const [row] = await tx<
     (Omit<StoredCatalogItem, 'components' | 'laborHours'> & { calcModeRaw: string })[]
   >`
@@ -186,9 +193,10 @@ export async function loadItem(tx: Tx, id: string): Promise<StoredCatalogItem | 
            i.cost_cents::float8 as "costCents", trim_scale(i.markup_percent)::text as "markupPercent",
            i.price_cents::float8 as "priceCents", trim_scale(i.pack_size)::text as "packSize",
            i.calc_mode as "calcMode", i.source, i.supplier_name as "supplierName",
-           ${ISO(tx, 'i.updated_at')} as "updatedAt"
+           i.image_asset_id as "imageAssetId", ${ISO(tx, 'i.updated_at')} as "updatedAt",
+           ${ISO(tx, 'i.archived_at')} as "archivedAt"
     from catalog_item i join unit u on u.id = i.unit_id
-    where i.id = ${id} and i.archived_at is null`
+    where i.id = ${id} and (${includeArchived} or i.archived_at is null)`
   if (!row) return null
   const components = await tx<(ComponentRow & { id: string; unitDecimals: number | null })[]>`
     select c.id, c.cost_kind as kind, c.description, trim_scale(c.quantity)::text as quantity,
@@ -527,7 +535,7 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
     return inTenant(services, auth, async (tx) => {
       const rows = await tx<{ id: string }[]>`
         select i.id from catalog_item i
-        where i.kind = ${query.kind} and i.archived_at is null
+        where i.kind = ${query.kind} and (i.archived_at is not null) = ${query.archived === 'true'}
           and (${query.folderId ?? null}::uuid is null or i.folder_id = ${query.folderId ?? null})
           and (${search}::text is null or lower(i.short_text) like ${search}
                or lower(coalesce(i.article_no, '')) like ${search} or lower(coalesce(i.long_text, '')) like ${search})
@@ -535,7 +543,7 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
         limit ${query.limit} offset ${query.offset}`
       const items: CatalogItem[] = []
       for (const row of rows) {
-        items.push(forViewer((await loadItem(tx, row.id)) as StoredCatalogItem, auth))
+        items.push(forViewer((await loadItem(tx, row.id, true)) as StoredCatalogItem, auth))
       }
       return items
     })
@@ -544,9 +552,30 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
   app.get('/api/v1/catalog/items/:id', async (request) => {
     const auth = requirePermission(request, 'catalog.read')
     const { id } = parse(idParam, request.params)
-    const item = await inTenant(services, auth, (tx) => loadItem(tx, id))
+    const item = await inTenant(services, auth, (tx) => loadItem(tx, id, true))
     if (!item) throw notFound('Der Eintrag')
     return forViewer(item, auth)
+  })
+
+  /** Preisverlauf (migration 0065): newest first; EK only for roles with price.view. */
+  app.get('/api/v1/catalog/items/:id/prices', async (request): Promise<CatalogPriceChange[]> => {
+    const auth = requirePermission(request, 'catalog.read')
+    const { id } = parse(idParam, request.params)
+    const prices = auth.permissions.has('price.view')
+    return inTenant(services, auth, async (tx) => {
+      const [item] = await tx`select 1 from catalog_item where id = ${id}`
+      if (!item) throw notFound('Der Eintrag')
+      const rows = await tx<(Omit<CatalogPriceChange, 'costCents'> & { costCents: number })[]>`
+        select ${ISO(tx, 'c.changed_at')} as "changedAt", u.display_name as "changedBy", c.source,
+               c.cost_cents::float8 as "costCents", c.price_cents::float8 as "priceCents"
+        from catalog_price_change c left join app_user u on u.id = c.changed_by
+        where c.catalog_item_id = ${id} order by c.changed_at desc, c.id desc limit 100`
+      if (prices) return rows
+      // Without price.view, a change of only the EK is not shown at all (not even when and by whom).
+      return rows
+        .filter((r, i) => i === rows.length - 1 || r.priceCents !== rows[i + 1]?.priceCents)
+        .map((r) => ({ ...r, costCents: null }))
+    })
   })
 
   app.post('/api/v1/catalog/items', async (request, reply) => {
@@ -569,6 +598,52 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
       return loadItem(tx, await saveItem(tx, auth, current.kind, input, id))
     })
   })
+
+  // Bild an Stammdaten: shown in the catalog only, never copied into documents.
+  app.post('/api/v1/catalog/items/:id/image', async (request) => {
+    const auth = requirePermission(request, 'catalog.write')
+    const { id } = parse(idParam, request.params)
+    const assetId = await receiveImage(request, services, auth, 'catalog_image', 'Bild')
+    return setImage(auth, id, assetId)
+  })
+
+  app.delete('/api/v1/catalog/items/:id/image', async (request) => {
+    const auth = requirePermission(request, 'catalog.write')
+    const { id } = parse(idParam, request.params)
+    return setImage(auth, id, null)
+  })
+
+  async function setImage(auth: AuthContext, id: string, assetId: string | null) {
+    return inTenant(services, auth, async (tx) => {
+      const updated = await tx`
+        update catalog_item set image_asset_id = ${assetId} where id = ${id} and archived_at is null`
+      if (!updated.count) throw notFound('Der Eintrag')
+      return forViewer((await loadItem(tx, id)) as StoredCatalogItem, auth)
+    })
+  }
+
+  // Archivieren: the entry leaves lists and pickers but keeps its Kalkulation and Preisverlauf.
+  for (const [action, archived] of [
+    ['archive', true],
+    ['unarchive', false],
+  ] as const) {
+    app.post(`/api/v1/catalog/items/:id/${action}`, async (request) => {
+      const auth = requirePermission(request, 'catalog.write')
+      const { id } = parse(idParam, request.params)
+      return inTenant(services, auth, async (tx) => {
+        const updated = await tx`
+          update catalog_item set archived_at = ${archived ? tx`now()` : null}
+          where id = ${id} and (archived_at is null) = ${archived}`
+        if (!updated.count) {
+          throw new HttpError(
+            archived ? 409 : 404,
+            archived ? 'Der Eintrag ist schon archiviert.' : 'Der Eintrag ist nicht archiviert.',
+          )
+        }
+        return forViewer((await loadItem(tx, id, true)) as StoredCatalogItem, auth)
+      })
+    })
+  }
 
   app.delete('/api/v1/catalog/items/:id', async (request, reply) => {
     const auth = requirePermission(request, 'catalog.write')
@@ -850,6 +925,7 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
           unitId: `Die Einheit „${article.unitRaw ?? ''}“ ist unbekannt. Bitte eine Einheit wählen.`,
         })
       }
+      await tx`select set_config('app.price_source', 'datanorm', true)`
       const id = await saveItem(tx, auth, 'material', {
         folderId: input.folderId ?? null,
         shortText: article.shortText,

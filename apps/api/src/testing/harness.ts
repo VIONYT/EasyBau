@@ -26,6 +26,10 @@ export async function createHarness(
     requireAdminMfa?: boolean
     uploadMaxMb?: number
     smtp?: boolean
+    /** PUSH_ENABLED (Web Push). */
+    push?: boolean
+    /** WEATHER_ENABLED with this replacement for the requests to Bright Sky. */
+    weather?: typeof fetch
     /** E-invoice validator; default: real KoSIT at KOSIT_URL, otherwise a stub that accepts. */
     einvoiceValidator?: EinvoiceValidator | null
     /** WORM archive; default none (originals only in the files volume). */
@@ -69,7 +73,10 @@ export async function createHarness(
         ? { SMTP_HOST: 'smtp.test', SMTP_FROM: 'Test-ERP <noreply@example.test>' }
         : {}),
       ...(options.mailboxConnector ? { INCOMING_MAIL_ENABLED: true } : {}),
+      ...(options.push ? { PUSH_ENABLED: true } : {}),
+      ...(options.weather ? { WEATHER_ENABLED: true, WEATHER_URL: 'https://weather.test' } : {}),
     },
+    ...(options.weather ? { weatherFetch: options.weather } : {}),
     ...(options.mailboxConnector ? { mailboxConnector: options.mailboxConnector } : {}),
     storage: new FsObjectStore(storageDir),
     isReady: async () => true,

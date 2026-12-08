@@ -187,6 +187,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       // The site team finds its project, but neither contacts nor documents.
       expect((await search(worker, 'wohnbau')).groups.map((g) => g.kind)).toEqual(['project'])
+      // Positionen: each document with a matching position once (the quote and its follow-ups).
+      const items = await search(admin, 'streichen')
+      expect(items.groups.map((g) => g.kind)).toEqual(['item'])
+      const hits = items.groups[0]?.hits ?? []
+      expect(new Set(hits.map((h) => h.id)).size).toBe(hits.length)
+      expect(hits.find((h) => h.id === quote.id)).toMatchObject({
+        projectId,
+        label: expect.stringMatching(/Wände streichen$/),
+        detail: expect.stringMatching(/^Angebot · /),
+      })
+      expect((await search(worker, 'streichen')).groups).toEqual([])
       expect((await admin.get('/api/v1/search?q=a')).statusCode).toBe(400)
     })
 
@@ -284,6 +295,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await worker.post('/api/v1/notifications/read-all', {})
       ).json() as NotificationList
       expect(all.unreadCount).toBe(0)
+    })
+
+    it('reminds project members to hand in a Regiebericht before the deadline', async () => {
+      at('2026-12-07') // Monday: deadline of work from the week before
+      const daywork = async (reportDate: string) => {
+        const res = await admin.post(`/api/v1/projects/${projectId}/reports`, {
+          templateKey: 'daywork_report',
+          reportDate,
+        })
+        expect(res.statusCode, res.body).toBe(201)
+        return res.json() as ReportDetail
+      }
+      const due = await daywork('2026-12-04')
+      await daywork('2026-11-13') // deadline passed weeks ago: left to the report list
+
+      const reminders = (await notifications(worker)).items.filter(
+        (n) => n.kind === 'daywork_deadline',
+      )
+      expect(reminders.map((n) => [n.title, n.body, n.route])).toEqual([
+        [
+          'Regiebericht vom 04.12.2026 dem Auftraggeber vorlegen',
+          'Frist bis 07.12.2026 (VOB/B § 15 Abs. 3)',
+          `/berichte/${due.id}`,
+        ],
+      ])
+      // The author (here the office, not a member) is reminded too, once.
+      const office = (await notifications(admin)).items.filter((n) => n.kind === 'daywork_deadline')
+      expect(office.map((n) => n.route)).toEqual([`/berichte/${due.id}`])
     })
   },
 )

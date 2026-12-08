@@ -5,6 +5,7 @@ import type {
   DocumentItem,
   FileSummary,
   TargetPriceResult,
+  VersionComparison,
 } from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import { useEffect, useId, useState } from 'react'
@@ -20,7 +21,9 @@ type Doc = DocumentDetail
 type Apply = (result: { data: Doc; etag: string | null }) => void
 
 export const TARGET_PRICE_TYPES = ['quote', 'cost_estimate', 'order_confirmation', 'change_order']
-const VERSIONED_TYPES = ['quote', 'cost_estimate']
+const VERSIONED_TYPES = ['quote', 'cost_estimate', 'change_order']
+/** Decided change orders get no new version: a change is a new Nachtrag. */
+const DECIDED = ['accepted', 'partially_accepted', 'rejected']
 
 /** „Preis anpassen“: reach a desired net total by scaling the markups of calculated positions. */
 export function TargetPricePanel({ doc, apply }: { doc: Doc; apply: Apply }) {
@@ -161,6 +164,7 @@ export function VersionsPanel({
   navigate: Navigate
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [comparison, setComparison] = useState<VersionComparison | null>(null)
   if (!VERSIONED_TYPES.includes(doc.type)) return null
   const newest = doc.versions.length ? doc.versions[doc.versions.length - 1] : null
   // Replaced: an older version once a newer one has been finalized.
@@ -170,6 +174,7 @@ export function VersionsPanel({
     canWrite &&
     doc.status !== 'draft' &&
     doc.status !== 'cancelled' &&
+    !(doc.type === 'change_order' && DECIDED.includes(doc.status)) &&
     (!newest || newest.id === doc.id)
   if (!doc.versions.length && !canCreate) return null
   return (
@@ -199,11 +204,36 @@ export function VersionsPanel({
                   ? t('ver.superseded')
                   : t(`doc.status.${v.status}` as TextKey)}
               </span>
+              {v.id === doc.id ? null : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="small"
+                  onClick={async () => {
+                    setError(null)
+                    try {
+                      setComparison(
+                        await api<VersionComparison>(
+                          'GET',
+                          `/api/v1/documents/${doc.id}/compare?with=${v.id}`,
+                        ),
+                      )
+                    } catch (err) {
+                      setError((err as ApiError).message)
+                    }
+                  }}
+                >
+                  {t('ver.compare')}
+                </Button>
+              )}
             </li>
           ))}
         </ol>
       ) : null}
       {newest && newest.id !== doc.id ? <p className="hint">{t('ver.outdated')}</p> : null}
+      {comparison ? (
+        <VersionDiff comparison={comparison} onClose={() => setComparison(null)} />
+      ) : null}
       <FormError>{error}</FormError>
       {canCreate ? (
         <Button
@@ -223,6 +253,68 @@ export function VersionsPanel({
         </Button>
       ) : null}
     </section>
+  )
+}
+
+const FIELD_KEYS = {
+  type: 'ver.field.type',
+  text: 'ver.field.text',
+  quantity: 'ver.field.quantity',
+  unitPrice: 'ver.field.unitPrice',
+  total: 'ver.field.total',
+} as const
+
+/** Versionsvergleich: changed, new and removed positions between two versions. */
+function VersionDiff({
+  comparison,
+  onClose,
+}: {
+  comparison: VersionComparison
+  onClose: () => void
+}) {
+  const { before, after, changes } = comparison
+  const label = (v: VersionComparison['before']) => tf('ver.label', { n: String(v.version) })
+  return (
+    <div className="version-diff" aria-live="polite">
+      <h3>{tf('ver.diffTitle', { from: label(before), to: label(after) })}</h3>
+      <p>
+        {tf('ver.diffNet', {
+          from: formatCents(before.netCents),
+          to: formatCents(after.netCents),
+          delta: formatCents(after.netCents - before.netCents),
+        })}
+      </p>
+      {changes.length ? (
+        <ul className="list">
+          {changes.map((c) => {
+            const item = c.after ?? c.before
+            return (
+              <li key={c.key} className="list-row">
+                <span>
+                  <strong>{t(`ver.change.${c.change}`)}</strong> {item?.oz ? `${item.oz} ` : ''}
+                  {item?.shortText}
+                </span>
+                {c.change === 'changed' ? (
+                  <span className="muted">
+                    {c.fields.map((f) => t(FIELD_KEYS[f])).join(', ')}
+                    {c.before?.totalCents !== c.after?.totalCents
+                      ? ` · ${formatCents(c.before?.totalCents ?? 0)} → ${formatCents(c.after?.totalCents ?? 0)}`
+                      : ''}
+                  </span>
+                ) : item?.totalCents ? (
+                  <span className="muted">{formatCents(item.totalCents)}</span>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="muted">{t('ver.noChanges')}</p>
+      )}
+      <Button type="button" variant="ghost" onClick={onClose}>
+        {t('ver.close')}
+      </Button>
+    </div>
   )
 }
 

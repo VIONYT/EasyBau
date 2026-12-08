@@ -1,10 +1,18 @@
-import type { NotificationList, SearchHit, SearchResult } from '@easybau/schemas'
+import type {
+  NotificationKind,
+  NotificationList,
+  NotificationSettings,
+  SearchHit,
+  SearchResult,
+} from '@easybau/schemas'
+import { NOTIFICATION_KINDS } from '@easybau/schemas/constants'
 import { Button } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type ApiError, api } from '../api'
 import { formatDateTime } from '../format'
 import { FormError } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
+import { disablePush, enablePush, pushActive, pushSupported } from '../push'
 import { type Navigate, pathOf, type Route } from '../router'
 
 /** Where a search hit leads. Files open the project's Ablage. */
@@ -13,6 +21,7 @@ function routeOf(hit: SearchHit): Route {
     case 'project':
       return { view: 'project', id: hit.id, section: 'overview' }
     case 'document':
+    case 'item':
       return { view: 'document', id: hit.id }
     case 'incoming':
       return { view: 'incomingInvoice', id: hit.id }
@@ -172,6 +181,172 @@ export function NotificationsScreen({
           ))}
         </ul>
       ) : null}
+      <EmailSettings />
     </section>
+  )
+}
+
+/** Benachrichtigungen per E-Mail: chosen per kind, off by default, only with SMTP. */
+function EmailSettings() {
+  const [settings, setSettings] = useState<NotificationSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    api<NotificationSettings>('GET', '/api/v1/notifications/settings')
+      .then(setSettings)
+      .catch((err: ApiError) => setError(err.message))
+  }, [])
+  if (!settings) return <FormError>{error}</FormError>
+  const save = (next: NotificationSettings) => {
+    setError(null)
+    setSettings(next)
+    api<NotificationSettings>('PUT', '/api/v1/notifications/settings', {
+      email: next.email,
+      digest: next.digest,
+      push: next.push,
+    })
+      .then(setSettings)
+      .catch((err: ApiError) => setError(err.message))
+  }
+  const toggle = (kind: NotificationKind, on: boolean) =>
+    save({
+      ...settings,
+      email: on ? [...settings.email, kind] : settings.email.filter((k) => k !== kind),
+    })
+  return (
+    <>
+      <fieldset className="panel">
+        <legend>{t('notif.email.title')}</legend>
+        {settings.emailAvailable ? (
+          <>
+            <p className="hint">{t('notif.email.hint')}</p>
+            {NOTIFICATION_KINDS.map((kind) => (
+              <label key={kind} className="check">
+                <input
+                  type="checkbox"
+                  checked={settings.email.includes(kind)}
+                  onChange={(e) => toggle(kind, e.target.checked)}
+                />
+                {t(`notif.kind.${kind}`)}
+              </label>
+            ))}
+            <p className="hint">{t('notif.email.when')}</p>
+            <label className="check">
+              <input
+                type="radio"
+                name="notify-digest"
+                checked={!settings.digest}
+                onChange={() => save({ ...settings, digest: false })}
+              />
+              {t('notif.email.now')}
+            </label>
+            <label className="check">
+              <input
+                type="radio"
+                name="notify-digest"
+                checked={settings.digest}
+                onChange={() => save({ ...settings, digest: true })}
+              />
+              {t('notif.email.digest')}
+            </label>
+          </>
+        ) : (
+          <p className="muted">{t('notif.email.unavailable')}</p>
+        )}
+        <FormError>{error}</FormError>
+      </fieldset>
+      {settings.pushKey ? (
+        <PushSettings
+          settings={settings}
+          pushKey={settings.pushKey}
+          onKinds={(push) => save({ ...settings, push })}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Push auf diesem Gerät: on/off per device, the kinds per person (like e-mail). */
+function PushSettings({
+  settings,
+  pushKey,
+  onKinds,
+}: {
+  settings: NotificationSettings
+  pushKey: string
+  onKinds: (kinds: NotificationKind[]) => void
+}) {
+  const [active, setActive] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    pushActive()
+      .then(setActive)
+      .catch(() => setActive(false))
+  }, [])
+  const toggleDevice = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      if (active) await disablePush()
+      else {
+        await enablePush(pushKey)
+        if (!settings.push.length) onKinds([...NOTIFICATION_KINDS])
+      }
+      setActive(!active)
+    } catch (err) {
+      const { message } = err as Error
+      setError(
+        message === 'denied'
+          ? t('notif.push.denied')
+          : message === 'unsupported'
+            ? t('notif.push.unsupported')
+            : message,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <fieldset className="panel">
+      <legend>{t('notif.push.title')}</legend>
+      {!pushSupported() ? (
+        <p className="muted">{t('notif.push.unsupported')}</p>
+      ) : (
+        <>
+          <p className="hint">{t(active ? 'notif.push.on' : 'notif.push.off')}</p>
+          <Button
+            type="button"
+            variant={active ? 'ghost' : 'primary'}
+            width="natural"
+            disabled={busy || active === null}
+            onClick={toggleDevice}
+          >
+            {t(active ? 'notif.push.disable' : 'notif.push.enable')}
+          </Button>
+          {active ? (
+            <>
+              <p className="hint">{t('notif.push.kinds')}</p>
+              {NOTIFICATION_KINDS.map((kind) => (
+                <label key={kind} className="check">
+                  <input
+                    type="checkbox"
+                    checked={settings.push.includes(kind)}
+                    onChange={(e) =>
+                      onKinds(
+                        e.target.checked
+                          ? [...settings.push, kind]
+                          : settings.push.filter((k) => k !== kind),
+                      )
+                    }
+                  />
+                  {t(`notif.kind.${kind}`)}
+                </label>
+              ))}
+            </>
+          ) : null}
+        </>
+      )}
+      <FormError>{error}</FormError>
+    </fieldset>
   )
 }

@@ -401,9 +401,14 @@ export function registerContactCsvRoutes(app: FastifyInstance, services: Service
       .send(`﻿${body}`)
   })
 
-  app.post('/api/v1/contacts/import', async (request): Promise<ContactImportResult> => {
-    const auth = requirePermission(request, 'contacts.write')
-    const input = parse(importContactsRequest, request.body)
-    return inTenant(services, auth, (tx) => importContacts(tx, auth, input))
-  })
+  app.post(
+    '/api/v1/contacts/import',
+    // The CSV (≤ 5 MB) travels as JSON string: quotes and umlauts can double its size.
+    { bodyLimit: 11 * 1024 * 1024 },
+    async (request): Promise<ContactImportResult> => {
+      const auth = requirePermission(request, 'contacts.write')
+      const input = parse(importContactsRequest, request.body)
+      return inTenant(services, auth, (tx) => importContacts(tx, auth, input))
+    },
+  )
 }

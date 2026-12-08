@@ -315,6 +315,36 @@ export async function invoiceFinalizeCheck(
 
   // Regel 12: positions from change orders only when accepted; free positions only with warning.
   for (const problem of await reportBillingProblems(tx, doc.id)) errors.push(problem)
+  // Sammelrechnung: a Lieferschein must not be billed twice (two drafts finalized one after another).
+  const billedNotes = await tx<{ note: string; invoice: string }[]>`
+    select distinct n.number as note, d.number as invoice
+    from document_item i
+    join document n on n.id = i.delivery_note_id
+    join document_item o on o.delivery_note_id = n.id
+    join document d on d.id = o.document_id
+    where i.document_id = ${doc.id} and d.id <> ${doc.id} and d.status not in ('draft', 'cancelled')
+      and d.invoice_kind is distinct from 'cancellation' and ${doc.invoiceKind !== 'cancellation'}`
+  for (const row of billedNotes) {
+    errors.push({
+      field: 'items',
+      message: `Lieferschein ${row.note} ist bereits mit Rechnung ${row.invoice} abgerechnet. Bitte die Positionen entfernen.`,
+    })
+  }
+  // Zahlungsplan: a rate must not be billed twice (two drafts finalized one after another).
+  const billedRates = await tx<{ label: string; invoice: string }[]>`
+    select distinct r.label, d.number as invoice
+    from document_item i
+    join payment_plan_rate r on r.id = i.payment_plan_rate_id
+    join document_item o on o.payment_plan_rate_id = r.id
+    join document d on d.id = o.document_id
+    where i.document_id = ${doc.id} and d.id <> ${doc.id} and d.status not in ('draft', 'cancelled')
+      and d.invoice_kind is distinct from 'cancellation' and ${doc.invoiceKind !== 'cancellation'}`
+  for (const row of billedRates) {
+    errors.push({
+      field: 'items',
+      message: `Die Rate „${row.label}“ ist bereits mit Rechnung ${row.invoice} abgerechnet. Bitte die Position entfernen.`,
+    })
+  }
   const origins = await tx<
     {
       itemId: string
@@ -332,12 +362,15 @@ export async function invoiceFinalizeCheck(
       from chain c join document_item s on s.id = c.next where c.depth < 100
     )
     select c.item_id as "itemId",
-           bool_or(d.type = 'order_confirmation' or (d.type = 'change_order' and (
+           -- A rate of the Zahlungsplan bills the contract (0071).
+           bool_or(d.type = 'order_confirmation' or s.payment_plan_rate_id is not null or (d.type = 'change_order' and (
              co.status = 'accepted' or (co.status = 'partially_accepted' and coalesce(dec.accepted, false))
            ))) as "inContract",
+           -- An earlier version replaced by a finished newer one is decided through that one.
            max(case when d.type = 'change_order' and not (
              co.status = 'accepted' or (co.status = 'partially_accepted' and coalesce(dec.accepted, false))
-           ) then co.number end)::int as "openChangeOrder",
+           ) and not exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft')
+           then co.number end)::int as "openChangeOrder",
            (select t.name || ' vom ' || to_char(r.report_date, 'DD.MM.YYYY')
             from document_item o join report r on r.id = o.source_report_id
             join report_template t on t.id = r.template_id where o.id = c.item_id) as report

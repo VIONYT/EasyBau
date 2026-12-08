@@ -10,6 +10,10 @@ Ein Nachtrag ist ein Angebot zusätzlich zum Hauptauftrag (Auftragsbestätigung)
 
 ![Nachtragsangebot](../screenshots/macbook-nachtrag.png)
 
+## Nachtrag überarbeiten
+
+Verlangt der Kunde Änderungen an einem fertigen, noch nicht entschiedenen Nachtrag, legt **Neue Version anlegen** eine Kopie an. Sie behält die Nachtragsnummer und bekommt beim Fertigstellen einen Zusatz, z. B. `AB-00012/N01-V2`. Sobald sie fertiggestellt ist, zählt nur noch sie in der Vertragssumme; entschieden wird nur über die neueste Version. **Vergleichen** zeigt die Änderungen zur vorigen Version. Ist über einen Nachtrag schon entschieden, wird eine Änderung ein neuer Nachtrag.
+
 ## Nachweise
 
 Unter **Nachweise › Nachweis hinzufügen** hängen Sie Bautagesberichte, Aufmaßblätter oder Dateien aus der Ablage an – z. B. Fotos der angetroffenen Situation. Unterschriebene Berichte und Aufmaßblätter sind gesperrt und damit beweissicher.

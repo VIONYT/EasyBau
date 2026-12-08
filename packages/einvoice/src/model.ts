@@ -118,8 +118,11 @@ export interface EinvoiceModel {
   period: { start: string; end: string } | null
   /** BT-72 */
   deliveryDate: string | null
-  /** BT-80: deliver-to country (intra-community supply). */
-  deliveryCountry: string | null
+  /**
+   * BG-13 Lieferinformation: BT-70 name and BG-15 address (Baustelle of the project); for an
+   * intra-community supply without Baustelle only the country (BT-80).
+   */
+  deliverTo: { name: string | null; address: EinvoiceAddress } | null
   /** BG-3 (BT-25, BT-26) */
   precedingInvoices: { number: string; date: string | null }[]
   seller: EinvoiceParty

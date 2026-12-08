@@ -49,6 +49,9 @@ export async function projectContract(tx: Tx, projectId: string): Promise<Projec
            to_char(m.decided_at at time zone 'Europe/Berlin', 'YYYY-MM-DD') as "decidedAt"
     from change_order_meta m join document d on d.id = m.document_id
     where d.project_id = ${projectId} and d.status <> 'cancelled'
+      -- Nachtragsversionen: a version counts until a newer one is finalized; its draft is not listed.
+      and not exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft')
+      and not (d.status = 'draft' and d.previous_version_id is not null)
     order by m.number, d.created_at`
   const amounts = orders.map((o) => ({
     status: o.status as ChangeOrderStatus,
@@ -128,7 +131,10 @@ async function measuredItemsOf(
                      join document vd on vd.id = v.document_id
                      left join change_order_meta vm on vm.document_id = vd.id
                      where v.variance_of_item_id = i.id and vd.status <> 'cancelled'
-                       and coalesce(vm.status, 'draft') <> 'rejected'), 0)::text as claimed
+                       and coalesce(vm.status, 'draft') <> 'rejected'
+                       and not exists (select 1 from document nv
+                                       where nv.previous_version_id = vd.id and nv.status <> 'draft')),
+                    0)::text as claimed
     from document_item i
     join document d on d.id = i.document_id
     left join change_order_meta co on co.document_id = d.id

@@ -6,7 +6,6 @@ import {
   projectFigures,
 } from '@easybau/domain'
 import {
-  type DocumentDetail,
   type ProjectFigureColumns,
   type ProjectFiguresDto,
   projectFiguresListQuery,
@@ -32,60 +31,72 @@ import { loadDocument } from './documents.js'
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
 
-/** Soll-Stunden of the contract documents; partially accepted change orders count accepted items only. */
-async function plannedHours(
-  tx: Tx,
-  auth: AuthContext,
-  projectId: string,
-): Promise<{ hours: string[]; uncalculated: number; basis: ProjectFiguresDto['hoursBasis'] }> {
+export interface PlannedDocuments {
+  /** onlyItems: partially accepted change order – only its accepted positions count. */
+  docs: { id: string; onlyItems?: ReadonlySet<string> }[]
+  basis: ProjectFiguresDto['hoursBasis']
+}
+
+/**
+ * Soll documents of a project (Soll-Stunden, Nachkalkulation): AB + beauftragte Nachträge, without
+ * Hauptauftrag the latest quote not rejected – a forecast for planning.
+ */
+export async function plannedDocuments(tx: Tx, projectId: string): Promise<PlannedDocuments> {
   const contract = await projectContract(tx, projectId)
-  const hours: string[] = []
-  let uncalculated = 0
-  const add = (doc: DocumentDetail | null, onlyItems?: Set<string>) => {
-    if (!doc) return
-    if (!onlyItems) {
-      hours.push(doc.totals.laborHours)
-      uncalculated += doc.totals.uncalculatedCount
-      return
-    }
-    for (const item of doc.items.filter((i) => onlyItems.has(i.id))) {
-      if (item.calculation) hours.push(item.calculation.laborHours)
-      else if (item.positionType === 'item' || item.positionType === 'lump_sum') uncalculated += 1
-    }
-  }
   if (contract.contract) {
-    add(await loadDocument(tx, auth, contract.contract.id))
+    const docs: PlannedDocuments['docs'] = [{ id: contract.contract.id }]
     for (const order of contract.changeOrders) {
-      if (order.status === 'accepted') add(await loadDocument(tx, auth, order.id))
+      if (order.status === 'accepted') docs.push({ id: order.id })
       if (order.status === 'partially_accepted') {
         const accepted = await tx<{ id: string }[]>`
           select i.id from document_item i join change_order_item_decision d on d.document_item_id = i.id
           where i.document_id = ${order.id} and d.accepted`
-        add(await loadDocument(tx, auth, order.id), new Set(accepted.map((a) => a.id)))
+        docs.push({ id: order.id, onlyItems: new Set(accepted.map((a) => a.id)) })
       }
     }
     return {
-      hours,
-      uncalculated,
+      docs,
       basis: {
         kind: 'contract',
         label: contract.contract.number ?? 'Auftragsbestätigung (Entwurf)',
       },
     }
   }
-  // Without Hauptauftrag: the latest quote (Angebot) not rejected – a forecast for planning.
   const [quote] = await tx<{ id: string; number: string | null }[]>`
     select id, number from document
     where project_id = ${projectId} and type in ('quote', 'cost_estimate')
       and status not in ('cancelled', 'rejected')
     order by created_at desc limit 1`
-  if (!quote) return { hours, uncalculated, basis: null }
-  add(await loadDocument(tx, auth, quote.id))
+  if (!quote) return { docs: [], basis: null }
   return {
-    hours,
-    uncalculated,
+    docs: [{ id: quote.id }],
     basis: { kind: 'quote', label: quote.number ?? 'Angebot (Entwurf)' },
   }
+}
+
+/** Soll-Stunden of the Soll documents. */
+async function plannedHours(
+  tx: Tx,
+  auth: AuthContext,
+  projectId: string,
+): Promise<{ hours: string[]; uncalculated: number; basis: ProjectFiguresDto['hoursBasis'] }> {
+  const { docs, basis } = await plannedDocuments(tx, projectId)
+  const hours: string[] = []
+  let uncalculated = 0
+  for (const { id, onlyItems } of docs) {
+    const doc = await loadDocument(tx, auth, id)
+    if (!doc) continue
+    if (!onlyItems) {
+      hours.push(doc.totals.laborHours)
+      uncalculated += doc.totals.uncalculatedCount
+      continue
+    }
+    for (const item of doc.items.filter((i) => onlyItems.has(i.id))) {
+      if (item.calculation) hours.push(item.calculation.laborHours)
+      else if (item.positionType === 'item' || item.positionType === 'lump_sum') uncalculated += 1
+    }
+  }
+  return { hours, uncalculated, basis }
 }
 
 export async function loadProjectFigures(
@@ -147,8 +158,14 @@ export async function loadProjectFigures(
       invoiceCount: new Set(rows.map((r) => r.invoiceId)).size,
     }
   }
+  // Ist-Stunden: every recorded time of the project; a reversal cancels its original.
+  const [actual] = await tx<{ hours: string }[]>`
+    select round(coalesce(sum(case when reverses_entry_id is null then minutes else -minutes end), 0)
+                 / 60.0, 2)::text as hours
+    from time_entry where project_id = ${projectId}`
   return {
     plannedHours: figures.plannedHours,
+    actualHours: actual?.hours ?? '0.00',
     hoursBasis: planned.basis,
     uncalculatedCount: figures.uncalculatedCount,
     contractNetCents: n(figures.contractNetCents),

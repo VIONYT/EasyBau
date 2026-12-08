@@ -1,8 +1,10 @@
 import type { Tx } from '@easybau/db'
+import { type WeatherDay, type WeatherRecord, weatherDay } from '@easybau/domain'
 import {
   type DashboardDto,
   type DashboardSiteDto,
   type DashboardSum,
+  type DashboardWeatherDto,
   invoiceListQuery,
   type ProjectSummary,
   type SearchHit,
@@ -78,9 +80,19 @@ async function siteOverview(tx: Tx, auth: AuthContext, today: string): Promise<D
            to_char(p.start_date, 'YYYY-MM-DD') as "startDate", to_char(p.end_date, 'YYYY-MM-DD') as "endDate"
     from project p left join project_status s on s.id = p.status_id
     where p.archived_at is null and coalesce(s.is_closed, false) = false
-      and exists (select 1 from project_member m where m.project_id = p.id and m.user_id = ${auth.userId})
-      and p.start_date <= ${today}::date and (p.end_date is null or p.end_date >= ${today}::date)
-    order by p.start_date, p.name limit 10`
+      and ${projectVisibility(tx, auth)}
+      and case
+        -- Planned on the Plantafel today: exactly those sites; otherwise own projects running today.
+        -- Assignments count only on visible projects (a removed member keeps a stale one).
+        when exists (select 1 from schedule_assignment a join project q on q.id = a.project_id
+                       where a.user_id = ${auth.userId} and ${projectVisibility(tx, auth, 'q')}
+                       and ${today}::date between a.start_date and a.end_date)
+        then exists (select 1 from schedule_assignment a where a.project_id = p.id and a.user_id = ${auth.userId}
+                       and ${today}::date between a.start_date and a.end_date)
+        else exists (select 1 from project_member m where m.project_id = p.id and m.user_id = ${auth.userId})
+          and p.start_date <= ${today}::date and (p.end_date is null or p.end_date >= ${today}::date)
+      end
+    order by p.start_date nulls last, p.name limit 10`
   return { today, recentProjects, todaysSites }
 }
 
@@ -188,6 +200,38 @@ async function search(tx: Tx, auth: AuthContext, q: string): Promise<SearchResul
       })),
     )
   }
+  if (may('document.read')) {
+    // Positionen: one hit per document (its best matching position), linking to the document.
+    const items = await tx<
+      (Omit<SearchHit, 'kind' | 'label'> & {
+        type: string
+        number: string | null
+        oz: string | null
+        shortText: string | null
+      })[]
+    >`
+      select * from (
+        select distinct on (d.id) d.id, d.type, d.number, i.oz, i.short_text as "shortText",
+               p.id as "projectId", concat_ws(' · ', p.number, p.name) as detail,
+               d.document_date, d.created_at, ${rank("coalesce(i.short_text, '')")} as rank
+        from document_item i join document d on d.id = i.document_id join project p on p.id = d.project_id
+        where ${projectVisibility(tx, auth)}
+          and (i.short_text ilike ${pattern} or i.long_text ilike ${pattern})
+        order by d.id, ${rank("coalesce(i.short_text, '')")}, i.sort
+      ) hits
+      order by rank, document_date desc, created_at desc limit 8`
+    add(
+      'item',
+      items.map(({ id, type, number, oz, shortText, projectId, detail }) => ({
+        id,
+        projectId,
+        label: [oz && `Pos. ${oz}`, shortText].filter(Boolean).join(' · ') || '–',
+        detail: [DOCUMENT_LABEL[type] ?? type, number ?? 'Entwurf', detail]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    )
+  }
   if (may('catalog.read')) {
     add(
       'catalog',
@@ -246,7 +290,76 @@ async function search(tx: Tx, auth: AuthContext, q: string): Promise<SearchResul
   return { q, groups }
 }
 
-export function registerDashboardRoutes(app: FastifyInstance, services: Services) {
+const WEATHER_TTL_MS = 60 * 60 * 1000
+const weatherCache = new Map<string, { at: number; value: Promise<WeatherDay | null> }>()
+
+/**
+ * Wetter (opt-in): Bright Sky with coordinates rounded to 2 decimals (about 1 km), cached for an
+ * hour per place and day; a failing service only hides the weather.
+ */
+function siteWeather(
+  url: string,
+  fetchFn: typeof fetch,
+  lat: number,
+  lon: number,
+  today: string,
+  now: number,
+): Promise<WeatherDay | null> {
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${today}`
+  const cached = weatherCache.get(key)
+  if (cached && now - cached.at < WEATHER_TTL_MS) return cached.value
+  if (weatherCache.size > 500) weatherCache.clear()
+  const query = new URLSearchParams({
+    lat: lat.toFixed(2),
+    lon: lon.toFixed(2),
+    date: today,
+    tz: 'Europe/Berlin',
+  })
+  const value = fetchFn(`${url.replace(/\/$/, '')}/weather?${query}`, {
+    signal: AbortSignal.timeout(5000),
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`weather ${res.status}`)
+      const body = (await res.json()) as { weather?: WeatherRecord[] }
+      return weatherDay(body.weather ?? [], today)
+    })
+    .catch(() => {
+      weatherCache.delete(key)
+      return null
+    })
+  weatherCache.set(key, { at: now, value })
+  return value
+}
+
+export function registerDashboardRoutes(
+  app: FastifyInstance,
+  services: Services,
+  weather: { weatherUrl: string | null; fetch: typeof fetch } = { weatherUrl: null, fetch },
+) {
+  app.get('/api/v1/dashboard/weather', async (request): Promise<DashboardWeatherDto> => {
+    const auth = requirePermission(request)
+    const url = weather.weatherUrl
+    if (!url) return { enabled: false, sites: [] }
+    const today = todayIn(services.now())
+    const places = await inTenant(services, auth, async (tx) => {
+      const ids = (await siteOverview(tx, auth, today)).todaysSites.map((s) => s.id)
+      return ids.length
+        ? tx<{ id: string; lat: number; lon: number }[]>`
+            select id, site_lat::float8 as lat, site_lon::float8 as lon from project
+            where id in ${tx(ids)} and site_lat is not null and site_lon is not null`
+        : []
+    })
+    return {
+      enabled: true,
+      sites: await Promise.all(
+        places.map(async (p) => ({
+          projectId: p.id,
+          weather: await siteWeather(url, weather.fetch, p.lat, p.lon, today, services.now()),
+        })),
+      ),
+    }
+  })
+
   app.get('/api/v1/dashboard', async (request): Promise<DashboardDto> => {
     const auth = requirePermission(request)
     const today = todayIn(services.now())

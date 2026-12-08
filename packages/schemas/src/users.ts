@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { password } from './auth.js'
-import { email, isoDate, optionalText, text } from './common.js'
+import { email, id, isoDate, optionalText, text } from './common.js'
 
 export interface RoleSummary {
   id: string
@@ -24,6 +24,7 @@ export interface MemberSummary {
   validUntil: string | null
   /** The access has ended (the person can no longer sign in to this company). */
   expired: boolean
+  wageGroupId: string | null
 }
 
 export interface InvitationSummary {
@@ -61,8 +62,13 @@ export const updateMemberRequest = z
     roleKey: z.string().min(1).max(50).optional(),
     /** Last day of access (null = unlimited, not allowed for auditors). */
     validUntil: isoDate.nullable().optional(),
+    /** Lohngruppe for the labor costs of the person's times (Nachkalkulation). */
+    wageGroupId: id.nullable().optional(),
   })
-  .refine((v) => v.roleKey !== undefined || v.validUntil !== undefined, 'Keine Änderung angegeben.')
+  .refine(
+    (v) => v.roleKey !== undefined || v.validUntil !== undefined || v.wageGroupId !== undefined,
+    'Keine Änderung angegeben.',
+  )
 
 /** Public view of an invitation for the acceptance page. */
 export interface InvitationInfo {

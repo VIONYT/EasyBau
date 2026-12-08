@@ -19,11 +19,21 @@ export async function ownSignature(
   auth: AuthContext,
   assetId: string | null | undefined,
   field: string,
+  /** Whose signature it is: the own (contractor, account) or another person's drawn on this device. */
+  signer: 'self' | 'other' = 'self',
 ): Promise<string | null> {
   if (!assetId) return null
   const [asset] = await tx`
-    select 1 from tenant_asset
-    where id = ${assetId} and kind = 'signature' and created_by = ${auth.userId}`
+    select 1 from tenant_asset a
+    where a.id = ${assetId} and a.kind = 'signature' and a.created_by = ${auth.userId}
+      -- A customer's signature drawn on this device never becomes the own one; the stored own one
+      -- („Meine Unterschrift“, set before any such use) always counts as own.
+      and (${signer === 'other'}
+           or exists (select 1 from user_signature u where u.user_id = ${auth.userId} and u.asset_id = a.id)
+           or not (exists (select 1 from report_signature s
+                           where s.image_asset_id = a.id and s.signer_role <> 'contractor')
+                   or exists (select 1 from measurement_sheet m where m.client_signature_asset_id = a.id)
+                   or exists (select 1 from delivery_receipt d where d.signature_asset_id = a.id)))`
   if (!asset) {
     throw new HttpError(400, 'Die Eingaben sind unvollständig oder ungültig.', {
       [field]: 'Die Unterschrift wurde nicht gefunden. Bitte erneut zeichnen.',

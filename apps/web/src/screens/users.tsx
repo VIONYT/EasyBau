@@ -5,6 +5,7 @@ import type {
   InviteResponse,
   MemberSummary,
   RoleSummary,
+  WageGroup,
 } from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
@@ -23,6 +24,7 @@ const inDays = (days: number) => {
 /** Benutzerverwaltung: members, roles, invitations (permission users.manage). */
 export function Users() {
   const [roles, setRoles] = useState<RoleSummary[]>([])
+  const [wageGroups, setWageGroups] = useState<WageGroup[]>([])
   const [members, setMembers] = useState<MemberSummary[] | null>(null)
   const [invitations, setInvitations] = useState<InvitationSummary[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -31,6 +33,12 @@ export function Users() {
   const [emailEnabled, setEmailEnabled] = useState(false)
   const [inviteRole, setInviteRole] = useState('team_member')
   const [reset, setReset] = useState<(AdminPasswordReset & { name: string }) | null>(null)
+  useEffect(() => {
+    // Lohngruppe of a person: rates the labor costs of their times (Nachkalkulation).
+    api<WageGroup[]>('GET', '/api/v1/settings/wage-groups')
+      .then((groups) => setWageGroups(groups.filter((g) => g.isActive)))
+      .catch(() => setWageGroups([]))
+  }, [])
   useEffect(() => {
     api<EmailSettings>('GET', '/api/v1/settings/email')
       .then((s) => setEmailEnabled(s.enabled))
@@ -51,6 +59,27 @@ export function Users() {
       .catch((err: Error) => setError(err.message))
   }, [])
   useEffect(reload, [reload])
+
+  const wageSelect = (m: MemberSummary) =>
+    wageGroups.length ? (
+      <select
+        className="select"
+        aria-label={tf('users.wageGroupOf', { name: m.displayName })}
+        value={m.wageGroupId ?? ''}
+        onChange={(e) =>
+          act(() =>
+            api('PATCH', `/api/v1/users/${m.userId}`, { wageGroupId: e.target.value || null }),
+          )
+        }
+      >
+        <option value="">{t('users.noWageGroup')}</option>
+        {wageGroups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+    ) : null
 
   const act = async (action: () => Promise<unknown>, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return
@@ -122,9 +151,13 @@ export function Users() {
                 ) : null}
               </span>
               {m.isSelf ? (
-                <span className="muted">{m.role.name}</span>
+                <span className="actions">
+                  <span className="muted">{m.role.name}</span>
+                  {wageSelect(m)}
+                </span>
               ) : (
                 <span className="actions">
+                  {wageSelect(m)}
                   <RoleSelect
                     roles={roles}
                     label={tf('users.roleOf', { name: m.displayName })}

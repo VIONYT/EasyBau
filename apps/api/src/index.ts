@@ -1,4 +1,4 @@
-import type { Config } from '@easybau/config'
+import { type Config, webPushKeys } from '@easybau/config'
 import type { Sql } from '@easybau/db'
 import {
   type ArchiveStore,
@@ -26,6 +26,7 @@ import { registerChangeOrderRoutes } from './routes/change-orders.js'
 import { registerContactCsvRoutes } from './routes/contact-csv.js'
 import { registerContactRoutes } from './routes/contacts.js'
 import { registerDashboardRoutes } from './routes/dashboard.js'
+import { registerDeliveryNoteRoutes } from './routes/delivery-notes.js'
 import { registerDocumentEmailRoutes } from './routes/document-email.js'
 import { registerDocumentFinalizeRoutes } from './routes/document-finalize.js'
 import { registerDocumentSettingsRoutes } from './routes/document-settings.js'
@@ -34,6 +35,7 @@ import { registerDunningRoutes } from './routes/dunning.js'
 import { registerEmailRoutes } from './routes/email.js'
 import { registerExportRoutes } from './routes/exports.js'
 import { registerFileRoutes } from './routes/files.js'
+import { registerGaebRoutes } from './routes/gaeb.js'
 import { registerIncomingInvoiceRoutes } from './routes/incoming-invoices.js'
 import { type MailboxConnector, registerIncomingMailboxRoutes } from './routes/incoming-mailbox.js'
 import { registerInvoiceRoutes } from './routes/invoices.js'
@@ -42,7 +44,9 @@ import { registerMeasurementRoutes } from './routes/measurements.js'
 import { registerNotificationRoutes } from './routes/notifications.js'
 import { registerOfferToolRoutes } from './routes/offer-tools.js'
 import { registerOperationsRoutes } from './routes/operations.js'
+import { registerPaymentPlanRoutes } from './routes/payment-plan.js'
 import { registerPdfRoutes } from './routes/pdf.js'
+import { registerPostCalculationRoutes } from './routes/post-calculation.js'
 import { registerPrivacyRoutes } from './routes/privacy.js'
 import { registerProjectFigureRoutes } from './routes/project-figures.js'
 import { registerProjectRoutes } from './routes/projects.js'
@@ -50,8 +54,10 @@ import { registerReceivableRoutes } from './routes/receivables.js'
 import { registerReportBillingRoutes } from './routes/report-billing.js'
 import { registerReportRoutes } from './routes/reports.js'
 import { registerRetentionRoutes } from './routes/retention.js'
+import { registerScheduleRoutes } from './routes/schedule.js'
 import { registerSettingsRoutes } from './routes/settings.js'
 import { registerSignatureRoutes } from './routes/signatures.js'
+import { registerTimeEntryRoutes } from './routes/time-entries.js'
 import { registerUserRoutes } from './routes/users.js'
 import { registerWebauthnRoutes } from './routes/webauthn.js'
 import { FieldCipher } from './security/crypto.js'
@@ -80,6 +86,9 @@ export interface ApiDeps {
         | 'SMTP_HOST'
         | 'SMTP_FROM'
         | 'INCOMING_MAIL_ENABLED'
+        | 'PUSH_ENABLED'
+        | 'WEATHER_ENABLED'
+        | 'WEATHER_URL'
         | 'INCOMING_MAIL_INTERVAL_MINUTES'
         | 'KOSIT_URL'
         | 'KOSIT_TIMEOUT_MS'
@@ -107,10 +116,12 @@ export interface ApiDeps {
   einvoiceValidator?: EinvoiceValidator | null
   /** WORM archive (ADR 0008); defaults to the S3 bucket from ARCHIVE_S3_* (none without it). */
   archive?: ArchiveStore | null
-  /** Fetch the companies' invoice mailboxes periodically (only the process serving the API). */
+  /** Periodic tasks of the API process: invoice mailboxes and the daily reminders. */
   pollMailboxes?: boolean
   /** Tests: replaces the IMAP connection. */
   mailboxConnector?: MailboxConnector
+  /** Tests: replaces the requests to the weather service. */
+  weatherFetch?: typeof fetch
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -127,6 +138,7 @@ export function buildApi({
   archive,
   pollMailboxes = false,
   mailboxConnector,
+  weatherFetch = fetch,
 }: ApiDeps): FastifyInstance {
   // Only the configured proxies may set X-Forwarded-* (default: loopback and private networks,
   // i.e. the bundled Caddy); trusting every hop made IP rate limits forgeable (security audit).
@@ -204,6 +216,7 @@ export function buildApi({
       SMTP_ENABLED: Boolean(config.SMTP_HOST && config.SMTP_FROM),
       SMTP_FROM: config.SMTP_FROM,
       INCOMING_MAIL_ENABLED: config.INCOMING_MAIL_ENABLED ?? false,
+      PUSH_PUBLIC_KEY: config.PUSH_ENABLED ? webPushKeys(config.APP_SECRET).publicKey : undefined,
       KOSIT_URL: config.KOSIT_URL,
     },
     storage: storage ?? new FsObjectStore(config.STORAGE_DIR ?? '/data/files'),
@@ -295,14 +308,23 @@ export function buildApi({
   registerMeasurementRoutes(app, services)
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
+  registerDeliveryNoteRoutes(app, services)
+  registerPaymentPlanRoutes(app, services)
+  registerTimeEntryRoutes(app, services)
+  registerScheduleRoutes(app, services)
+  registerGaebRoutes(app, services)
+  registerPostCalculationRoutes(app, services)
   registerChangeOrderRoutes(app, services)
   registerAccountRoutes(app, services)
   registerContactCsvRoutes(app, services)
   registerPrivacyRoutes(app, services)
   registerRetentionRoutes(app, services)
   registerProjectFigureRoutes(app, services)
-  registerDashboardRoutes(app, services)
-  registerNotificationRoutes(app, services)
+  registerDashboardRoutes(app, services, {
+    weatherUrl: config.WEATHER_ENABLED ? (config.WEATHER_URL ?? 'https://api.brightsky.dev') : null,
+    fetch: weatherFetch,
+  })
+  registerNotificationRoutes(app, services, { remind: pollMailboxes })
   registerCatalogRoutes(app, services)
   registerSettingsRoutes(app, services)
   registerEmailRoutes(app, services)

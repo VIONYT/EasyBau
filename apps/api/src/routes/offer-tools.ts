@@ -1,13 +1,20 @@
 import {
   CalculationError,
   COUNTED_POSITION_TYPES,
+  compareVersions,
   Decimal,
   type PositionType,
   scaleMarkupPercent,
   targetPriceRatios,
   toCents,
+  type VersionItem,
 } from '@easybau/domain'
-import { type TargetPriceResult, targetPriceRequest } from '@easybau/schemas'
+import {
+  type TargetPriceResult,
+  targetPriceRequest,
+  type VersionComparison,
+  type VersionItemDto,
+} from '@easybau/schemas'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { inTenant, requirePermission, type Services } from '../context.js'
@@ -25,11 +32,12 @@ import { copyItems, loadDocument, lockDraft, recalculate, sendDocument } from '.
  */
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
+const compareQuery = z.object({ with: z.uuid('Ungültige ID.') })
 
 /** Document types whose prices may be adjusted to a target (not invoices: prices from the contract). */
 const ADJUSTABLE_TYPES = ['quote', 'cost_estimate', 'order_confirmation', 'change_order']
 /** Document types with versions. */
-const VERSIONED_TYPES = ['quote', 'cost_estimate']
+const VERSIONED_TYPES = ['quote', 'cost_estimate', 'change_order']
 
 export function registerOfferToolRoutes(app: FastifyInstance, services: Services) {
   app.post('/api/v1/documents/:id/target-price', async (request): Promise<TargetPriceResult> => {
@@ -140,7 +148,10 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
       const source = await loadDocument(tx, auth, id)
       if (!source) throw notFound('Das Dokument')
       if (!VERSIONED_TYPES.includes(source.type)) {
-        throw new HttpError(409, 'Versionen gibt es für Angebote und Kostenvoranschläge.')
+        throw new HttpError(
+          409,
+          'Versionen gibt es für Angebote, Kostenvoranschläge und Nachträge.',
+        )
       }
       if (source.status === 'draft') {
         throw new HttpError(
@@ -148,7 +159,18 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
           'Den Entwurf bitte direkt bearbeiten; eine neue Version entsteht aus dem fertigen Angebot.',
         )
       }
-      await tx`select id from document where id = ${id} for update`
+      // Status under the lock: a decision made meanwhile must not get a new version.
+      const [locked] = await tx<{ status: string }[]>`
+        select status from document where id = ${id} for update`
+      if (
+        source.type === 'change_order' &&
+        ['accepted', 'partially_accepted', 'rejected'].includes(locked?.status ?? '')
+      ) {
+        throw new HttpError(
+          409,
+          'Über diesen Nachtrag ist schon entschieden; eine Änderung wird ein neuer Nachtrag.',
+        )
+      }
       // DSGVO: no new document for a blocked, erased or merged contact (also as „z. Hd.“).
       const [contacts] = await tx<{ contactId: string | null; personId: string | null }[]>`
         select contact_id as "contactId", contact_person_id as "personId" from document where id = ${id}`
@@ -166,18 +188,77 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
         insert into document (tenant_id, project_id, type, subject, place_of_performance, contact_id,
                               contact_person_id, tax_mode, currency, intro_text, closing_text, payment_due_days,
                               cash_discount_percent, cash_discount_days, discount_percent, retention_percent,
-                              construction_levy_percent, show_labor_share, version, previous_version_id, created_by)
+                              construction_levy_percent, show_labor_share, gaeb, version, previous_version_id, created_by)
         select tenant_id, project_id, type, subject, place_of_performance, contact_id,
                contact_person_id, tax_mode, currency, intro_text, closing_text, payment_due_days,
                cash_discount_percent, cash_discount_days, discount_percent, retention_percent,
-               construction_levy_percent, show_labor_share, version + 1, id, ${auth.userId}
+               construction_levy_percent, show_labor_share, gaeb, version + 1, id, ${auth.userId}
         from document where id = ${id}
         returning id`
       const newId = (created as { id: string }).id
+      // Nachtragsversion: same Nachtrag number, decided anew (status draft until offered).
+      await tx`
+        insert into change_order_meta (document_id, tenant_id, contract_document_id, number, basis,
+                                       reason, evidence, version)
+        select ${newId}, tenant_id, contract_document_id, number, basis, reason, evidence, version + 1
+        from change_order_meta where document_id = ${id}`
       await copyItems(tx, id, newId)
+      // A Mehrmengen-Nachtrag stays one in its next version; other copies drop the link.
+      await tx`
+        update document_item n set variance_of_item_id = o.variance_of_item_id
+        from document_item o
+        where n.document_id = ${newId} and n.source_item_id = o.id and o.variance_of_item_id is not null`
       await recalculate(tx, newId)
       return loadDocument(tx, auth, newId)
     })
     return sendDocument(reply, doc, 201)
+  })
+
+  /** Versionsvergleich: positions matched by their origin, so renumbering is not a change. */
+  app.get('/api/v1/documents/:id/compare', async (request): Promise<VersionComparison> => {
+    const auth = requirePermission(request, 'document.read')
+    const { id } = parse(idParam, request.params)
+    const query = parse(compareQuery, request.query)
+    return inTenant(services, auth, async (tx) => {
+      const a = await loadDocument(tx, auth, id)
+      const b = await loadDocument(tx, auth, query.with)
+      if (!a || !b) throw notFound('Das Dokument')
+      if (!a.versions.some((v) => v.id === b.id)) {
+        throw new HttpError(409, 'Nur Versionen desselben Dokuments lassen sich vergleichen.')
+      }
+      const [before, after] = a.version < b.version ? [a, b] : [b, a]
+      const itemsOf = (documentId: string) => tx<VersionItem[]>`
+        select document_item_root(id) as key, oz, position_type as "positionType",
+               coalesce(short_text, '') as "shortText", quantity::text as quantity,
+               unit_price_cents as "unitPriceCents", total_cents as "totalCents"
+        from document_item where document_id = ${documentId} order by sort, id`
+      const dto = (item: VersionItem | null): VersionItemDto | null =>
+        item && {
+          oz: item.oz,
+          positionType: item.positionType as VersionItemDto['positionType'],
+          shortText: item.shortText,
+          quantity: item.quantity,
+          unitPriceCents: item.unitPriceCents === null ? null : Number(item.unitPriceCents),
+          totalCents: item.totalCents === null ? null : Number(item.totalCents),
+        }
+      const changes = compareVersions(await itemsOf(before.id), await itemsOf(after.id))
+      const head = (d: typeof a) => ({
+        id: d.id,
+        version: d.version,
+        number: d.number,
+        netCents: d.totals.netCents,
+      })
+      return {
+        before: head(before),
+        after: head(after),
+        changes: changes.map((c) => ({
+          key: c.key,
+          change: c.change,
+          fields: c.fields,
+          before: dto(c.before),
+          after: dto(c.after),
+        })),
+      }
+    })
   })
 }

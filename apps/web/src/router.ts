@@ -6,6 +6,8 @@ export type Route =
   | { view: 'search'; q: string }
   | { view: 'notifications' }
   | { view: 'projects' }
+  | { view: 'schedule' }
+  | { view: 'time' }
   | { view: 'contacts'; id?: string }
   | { view: 'invoices' }
   | { view: 'incoming' }
@@ -65,6 +67,8 @@ export function parseRoute(path: string, search = ''): Route {
   if (catalogItem) return { view: 'catalog', id: catalogItem[1] as string }
   if (path.startsWith('/stammdaten')) return { view: 'catalog' }
   if (path.startsWith('/projekte')) return { view: 'projects' }
+  if (path.startsWith('/plantafel')) return { view: 'schedule' }
+  if (path.startsWith('/zeiten')) return { view: 'time' }
   if (path.startsWith('/benachrichtigungen')) return { view: 'notifications' }
   if (path.startsWith('/suche')) {
     return { view: 'search', q: new URLSearchParams(search).get('q') ?? '' }
@@ -89,6 +93,10 @@ export function pathOf(route: Route): string {
       return '/'
     case 'projects':
       return '/projekte'
+    case 'schedule':
+      return '/plantafel'
+    case 'time':
+      return '/zeiten'
     case 'notifications':
       return '/benachrichtigungen'
     case 'search':

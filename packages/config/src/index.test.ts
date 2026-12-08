@@ -144,4 +144,12 @@ describe('secrets', () => {
     expect(loadConfig({ ...base, UPLOAD_MAX_MB: '200' }).UPLOAD_MAX_MB).toBe(200)
     expect(() => loadConfig({ ...base, UPLOAD_MAX_MB: '0' })).toThrow(/UPLOAD_MAX_MB/)
   })
+
+  it('needs PUBLIC_URL for push', () => {
+    expect(() => loadConfig({ ...base, PUSH_ENABLED: 'true' })).toThrow(/PUBLIC_URL/)
+    expect(
+      loadConfig({ ...base, PUSH_ENABLED: 'true', PUBLIC_URL: 'https://bau.example' }).PUSH_ENABLED,
+    ).toBe(true)
+    expect(loadConfig(base).PUSH_ENABLED).toBe(false)
+  })
 })

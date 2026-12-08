@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NOTIFICATION_KINDS } from './constants.js'
 import type { DocumentStatus, DocumentType } from './documents.js'
 import type { ProjectSummary } from './projects.js'
 
@@ -50,6 +51,22 @@ export interface DashboardDto {
   }[]
 }
 
+/** Wetter je heutiger Baustelle mit Koordinaten (opt-in, WEATHER_ENABLED). */
+export interface DashboardWeatherDto {
+  enabled: boolean
+  sites: {
+    projectId: string
+    /** null: the weather service did not answer. */
+    weather: {
+      minTemperature: number | null
+      maxTemperature: number | null
+      precipitationMm: number
+      maxWindKmh: number | null
+      condition: 'dry' | 'fog' | 'rain' | 'sleet' | 'snow' | 'hail' | 'thunderstorm' | null
+    } | null
+  }[]
+}
+
 /** Übersicht ohne Beträge (GET /dashboard/site): offline auf dem Gerät gespeichert. */
 export type DashboardSiteDto = Pick<DashboardDto, 'today' | 'recentProjects' | 'todaysSites'>
 
@@ -62,6 +79,7 @@ export type SearchKind =
   | 'project'
   | 'contact'
   | 'document'
+  | 'item'
   | 'catalog'
   | 'incoming'
   | 'sheet'
@@ -82,7 +100,43 @@ export interface SearchResult {
   groups: { kind: SearchKind; hits: SearchHit[] }[]
 }
 
-export type NotificationKind = 'invoice_overdue' | 'change_order_decided' | 'report_signed'
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
+
+/** Benachrichtigungen per E-Mail: the kinds a person also gets by e-mail (default none). */
+export const notificationSettingsRequest = z.object({
+  email: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length),
+  /** E-mails once a day (morning) instead of immediately; unchanged when missing. */
+  digest: z.boolean().optional(),
+  /** Kinds sent as push to the person's devices; unchanged when missing. */
+  push: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length).optional(),
+})
+
+/** A browser's PushSubscription (`subscription.toJSON()`). */
+export const pushSubscriptionRequest = z.object({
+  endpoint: z.url().max(1000),
+  keys: z.object({
+    p256dh: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+=*$/)
+      .max(200),
+    auth: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+=*$/)
+      .max(100),
+  }),
+})
+export const pushUnsubscribeQuery = z.object({ endpoint: z.url().max(1000) })
+
+export interface NotificationSettings {
+  /** E-mail only works with SMTP configured. */
+  emailAvailable: boolean
+  email: NotificationKind[]
+  /** Chosen kinds arrive as one e-mail each morning instead of immediately. */
+  digest: boolean
+  /** VAPID public key for `pushManager.subscribe`; null when push is off (PUSH_ENABLED). */
+  pushKey: string | null
+  push: NotificationKind[]
+}
 
 export interface NotificationItem {
   id: string

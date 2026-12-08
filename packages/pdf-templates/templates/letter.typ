@@ -109,6 +109,19 @@
 #let cell-stroke = (bottom: 0.5pt + luma(225))
 
 // ---- Building blocks (Aufmaßblatt, Berichte) ---------------------------------------------------
+#let signature-grid(items) = block(above: 8mm, breakable: false, grid(
+  columns: (1fr,) * calc.max(items.len(), 2),
+  column-gutter: 10mm,
+  ..items.map(s => {
+    let image-path = s.at("image", default: none)
+    // Same height with or without a handwritten signature, so the lines stay aligned.
+    block(height: 16mm, width: 100%, below: 0.6mm,
+      if image-path != none { image(image-path, width: 100%, height: 100%, fit: "contain") })
+    line(length: 100%, stroke: 0.5pt)
+    text(size: 8.5pt, [#s.label: #s.name])
+    if s.date != none { linebreak() + text(size: 8.5pt, fill: muted, s.date) }
+  }),
+))
 #let align-of(a) = if a == "right" { right + top } else if a == "center" { center + top } else { left + top }
 #let width-of(w) = if w == "auto" { auto } else if w == "1fr" { 1fr } else { float(w) * 1mm }
 #for b in data.body.blocks {
@@ -152,19 +165,7 @@
       })),
     ))
   } else if b.kind == "signatures" {
-    block(above: 8mm, breakable: false, grid(
-      columns: (1fr,) * calc.max(b.items.len(), 2),
-      column-gutter: 10mm,
-      ..b.items.map(s => {
-        let image-path = s.at("image", default: none)
-        // Same height with or without a handwritten signature, so the lines stay aligned.
-        block(height: 16mm, width: 100%, below: 0.6mm,
-          if image-path != none { image(image-path, width: 100%, height: 100%, fit: "contain") })
-        line(length: 100%, stroke: 0.5pt)
-        text(size: 8.5pt, [#s.label: #s.name])
-        if s.date != none { linebreak() + text(size: 8.5pt, fill: muted, s.date) }
-      }),
-    ))
+    signature-grid(b.items)
   }
 }
 
@@ -257,3 +258,6 @@
   ))
 }
 #if data.body.closing != none { block(above: 4mm, lines(data.body.closing)) }
+// Lieferschein: Empfangsbestätigung after the positions.
+#let closing-signatures = data.body.at("closingSignatures", default: ())
+#if closing-signatures.len() > 0 { signature-grid(closing-signatures) }

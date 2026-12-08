@@ -1,6 +1,7 @@
 import type { Tx } from '@easybau/db'
 import {
   buildEinvoice,
+  type EinvoiceAddress,
   type EinvoiceContext,
   einvoiceFormatsOf,
   isEinvoiceDocument,
@@ -37,7 +38,18 @@ export async function einvoiceContext(tx: Tx, doc: DocumentDetail): Promise<Einv
       select to_char(document_date, 'YYYY-MM-DD') as date from document where id = ${doc.cancels.id}`
     cancelledInvoiceDate = row?.date ?? null
   }
-  return { unitCodes: new Map(units.map((u) => [u.id, u.code])), cancelledInvoiceDate }
+  // BG-15 Lieferanschrift: the Baustelle, read at Festschreiben (the XML is the frozen original).
+  const [site] = await tx<EinvoiceAddress[]>`
+    select site_street as street, site_street_extra as "streetExtra", site_postal_code as "postalCode",
+           site_city as city, site_country_code as "countryCode"
+    from project where id = ${doc.project.id}
+      and nullif(trim(site_street), '') is not null and nullif(trim(site_postal_code), '') is not null
+      and nullif(trim(site_city), '') is not null`
+  return {
+    unitCodes: new Map(units.map((u) => [u.id, u.code])),
+    cancelledInvoiceDate,
+    site: site ?? null,
+  }
 }
 
 /**

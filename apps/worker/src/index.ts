@@ -1,4 +1,4 @@
-import { type Config, smtpEnabled } from '@easybau/config'
+import { type Config, smtpEnabled, webPushKeys } from '@easybau/config'
 import { createSql } from '@easybau/db'
 import {
   archiveStoreFromSettings,
@@ -18,6 +18,7 @@ import { alertOperations } from './operations-alert.js'
 export { eraseExpiredContacts } from './privacy.js'
 
 import { eraseExpiredContacts } from './privacy.js'
+import { dispatchPush } from './push.js'
 
 export { type ArchiveRun, archivePending } from './archive.js'
 export {
@@ -41,6 +42,7 @@ export {
   type OperationsAlertOptions,
   type OperationsAlertResult,
 } from './operations-alert.js'
+export { dispatchPush } from './push.js'
 
 /**
  * Background jobs run on pg-boss, i.e. inside PostgreSQL (ADR 0002).
@@ -75,6 +77,9 @@ export async function startWorker(
     | 'SMTP_USER'
     | 'SMTP_PASSWORD'
     | 'SMTP_FROM'
+    | 'APP_SECRET'
+    | 'PUBLIC_URL'
+    | 'PUSH_ENABLED'
     | 'STORAGE_DIR'
     | 'ARCHIVE_S3_ENDPOINT'
     | 'ARCHIVE_S3_REGION'
@@ -172,6 +177,31 @@ export async function startWorker(
     void tick()
     logger.info('e-mail sending enabled')
   }
+  // Push-Benachrichtigungen (optional): new notifications every 15 s, cheap thanks to a partial index.
+  let pushTimer: NodeJS.Timeout | undefined
+  const pushSql =
+    config.PUSH_ENABLED && config.PUBLIC_URL
+      ? createSql({ ...config, DATABASE_POOL_MAX: 1 })
+      : undefined
+  if (pushSql) {
+    const keys = webPushKeys(config.APP_SECRET)
+    const subject = config.PUBLIC_URL as string
+    let running = false
+    const tick = async () => {
+      if (running) return
+      running = true
+      try {
+        await dispatchPush(pushSql, keys, subject, logger)
+      } catch (err) {
+        logger.error({ err }, 'push dispatch failed')
+      } finally {
+        running = false
+      }
+    }
+    pushTimer = setInterval(tick, 15_000)
+    void tick()
+    logger.info('push notifications enabled')
+  }
   // Belegarchiv (ADR 0008): copy finalized originals into the WORM bucket, every 30 s.
   let archiveTimer: NodeJS.Timeout | undefined
   const archiveSql = archive ? createSql({ ...config, DATABASE_POOL_MAX: 1 }) : undefined
@@ -230,9 +260,11 @@ export async function startWorker(
     stop: async () => {
       if (mailTimer) clearInterval(mailTimer)
       if (archiveTimer) clearInterval(archiveTimer)
+      if (pushTimer) clearInterval(pushTimer)
       await boss.stop({ graceful: true, timeout: 10_000 })
       await sql?.end({ timeout: 5 })
       await archiveSql?.end({ timeout: 5 })
+      await pushSql?.end({ timeout: 5 })
       await auditSql.end({ timeout: 5 })
       logger.info('worker stopped')
     },

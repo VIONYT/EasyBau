@@ -6,7 +6,7 @@ Alles in diesem Kapitel funktioniert auf dem Handy – und das Wichtigste auch o
 
 Im Projekt **Bautagebuch › Neuer Tagesbericht** (oder von der Übersicht **Bericht erfassen**):
 
-- **Wetter** (Zustand, Temperatur), **Personal** mit Stunden je Person, **ausgeführte Leistungen**, **Material**, **Geräte**,
+- **Wetter** (Zustand, Temperatur), **Personal** mit Stunden je Person (vorbelegt mit den unter **Zeiten** erfassten Stunden des Tages, sonst mit dem Projektteam und der Arbeitszeit der Firma), **ausgeführte Leistungen**, **Material**, **Geräte**,
 - **Vorkommnisse** (Behinderungen, Bedenken, Besuche) – daraus lassen sich direkt Folgedokumente anlegen, z. B. eine Behinderungsanzeige oder ein Nachtrag,
 - **Fotos** direkt mit der Kamera, mit Bildunterschrift.
 
@@ -65,3 +65,17 @@ Auf Android-Geräten mit Chrome oder Edge werden wartende Änderungen auch dann 
 **Ablage › Foto aufnehmen** oder **Dateien hochladen**; Ordner nach der Vorlage Ihrer Firma. Pläne (PDF) öffnen sich direkt im Browser.
 
 ![Ablage auf dem iPhone](../screenshots/iphone-ablage.png)
+
+## Zeiten erfassen
+
+Unter **Zeiten** tragen Sie Arbeitszeiten nach: Tag, Projekt, von–bis und Pause (eine Stempeluhr gibt es nicht). Hat das Projekt einen fertiggestellten Auftrag, können Sie die Zeit zusätzlich einer **Position** zuordnen (freiwillig, für die Nachkalkulation je Position).
+
+- **Für wen:** jede Person für sich. Die Teamleitung kann für Mitarbeitende ihrer eigenen Projekte mittragen (Kolonne: mehrere Personen ankreuzen), das Büro für alle.
+- **Überschneidungen** einer Person (zwei Baustellen zur selben Zeit) lehnt EasyBau ab. Über Mitternacht bitte zwei Einträge.
+- **Hinweise nach dem Arbeitszeitgesetz:** mehr als 10 Stunden am Tag (§ 3) oder zu wenig Pause (§ 4: bei mehr als 6 Stunden 30 Minuten, bei mehr als 9 Stunden 45 Minuten; Lücken ab 15 Minuten zwischen zwei Einträgen zählen als Pause). Es wird nichts automatisch abgezogen.
+- **Freigabe:** Das Büro gibt Zeiten frei (einzeln oder alle offenen der Woche). Bis dahin lassen sie sich löschen und neu eintragen; danach sind sie gesperrt. Eine falsche freigegebene Zeit wird **gegengebucht** und richtig neu eingetragen.
+- **Lohnabrechnung:** **CSV für die Lohnabrechnung** exportiert die Zeiten der Woche (Gegenbuchungen mit negativen Stunden).
+- **Projektkennzahlen** zeigen die **Ist-Stunden** neben den Soll-Stunden aus der Kalkulation.
+
+- **Plantafel:** Ist man für den Tag eingeplant, ist das Projekt des Einsatzes schon ausgewählt.
+- **Ohne Netz:** Zeiten lassen sich auch offline speichern; sie stehen sofort in der Liste (als „offen“) und werden übertragen, sobald wieder eine Verbindung besteht.

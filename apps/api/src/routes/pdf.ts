@@ -82,7 +82,15 @@ async function render(
     assets.push({ path, data })
     images.set(item.id, path)
   }
-  const { logoPosition, ...letter } = documentLetter(doc, { watermark, images })
+  const signatures = await signatureAssets(tx, services, [
+    doc.deliveryNote?.receipt?.signatureAssetId ?? null,
+  ])
+  assets.push(...signatures.assets)
+  const { logoPosition, ...letter } = documentLetter(doc, {
+    watermark,
+    images,
+    signatures: signatures.images,
+  })
   const pdf = renderLetterPdf(
     { ...letter, logo: await logoFor(tx, services, logoPosition) },
     {

@@ -1,13 +1,20 @@
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type { Tx } from '@easybau/db'
-import { type CostType, incomingProblems, incomingWarnings, rateKey } from '@easybau/domain'
+import {
+  type CostType,
+  formatCents,
+  incomingProblems,
+  incomingWarnings,
+  rateKey,
+} from '@easybau/domain'
 import {
   extractPdfEinvoice,
   type IncomingEinvoice,
   IncomingEinvoiceError,
   readIncomingEinvoice,
 } from '@easybau/einvoice'
+import { germanDate } from '@easybau/exports'
 import {
   type BusinessArea,
   closeIncomingRequest,
@@ -52,8 +59,10 @@ import {
 import { ValidatorUnavailableError } from '../kosit.js'
 import { assignCreditorNumber, usableContact } from './contacts.js'
 import { contentDisposition } from './files.js'
+import { notify } from './notifications.js'
 import { todayOf } from './receivable-state.js'
 import { datevSettings } from './settings.js'
+import { timePositions } from './time-entries.js'
 
 /**
  * Eingangsrechnungen (P1.11). The received file is archived unchanged the moment it arrives
@@ -247,7 +256,7 @@ export async function loadIncoming(
     select a.id, a.project_id as "projectId", p.name as "projectName",
            a.business_area_id as "businessAreaId", b.name as "businessAreaName",
            a.cost_type as "costType", a.rate_percent::text as "ratePercent", a.net_cents::text as net,
-           a.description, a.line_id as "lineId"
+           a.description, a.line_id as "lineId", a.document_item_id as "documentItemId"
     from incoming_invoice_allocation a
     left join project p on p.id = a.project_id
     left join business_area b on b.id = a.business_area_id
@@ -515,6 +524,17 @@ async function writeLines(tx: Tx, auth: AuthContext, id: string, input: UpdateIn
         )
       }
       if (a.projectId) await requireVisibleProject(tx, auth, a.projectId)
+      if (
+        a.documentItemId &&
+        !(
+          a.projectId &&
+          (await timePositions(tx, a.projectId)).some((p) => p.id === a.documentItemId)
+        )
+      ) {
+        throw new HttpError(422, 'Diese Position gehört nicht zum Auftrag des Projekts.', {
+          [`allocations.${index}`]: 'Unbekannte Position.',
+        })
+      }
       if (a.businessAreaId) {
         const [area] = await tx`select 1 from business_area where id = ${a.businessAreaId}`
         if (!area) throw notFound('Der Betriebsbereich')
@@ -524,9 +544,11 @@ async function writeLines(tx: Tx, auth: AuthContext, id: string, input: UpdateIn
     for (const [position, a] of input.allocations.entries()) {
       await tx`
         insert into incoming_invoice_allocation (tenant_id, incoming_invoice_id, project_id, business_area_id,
-                                                 cost_type, rate_percent, net_cents, description, position, line_id)
+                                                 cost_type, rate_percent, net_cents, description, position, line_id,
+                                                 document_item_id)
         values (${auth.tenantId}, ${id}, ${a.projectId}, ${a.businessAreaId}, ${a.costType}, ${a.ratePercent},
-                ${a.netCents}, ${a.description ?? null}, ${position}, ${a.lineId ?? null})`
+                ${a.netCents}, ${a.description ?? null}, ${position}, ${a.lineId ?? null},
+                ${a.documentItemId ?? null})`
     }
   }
 }
@@ -654,6 +676,31 @@ export async function ingestIncomingInvoice(
         on conflict (incoming_invoice_id, rate_percent) do nothing`
     }
     await storeIncomingOriginal(tx, services, auth, incomingId, { data, mime: received.mime })
+    // Everyone who reviews incoming invoices, except who uploaded it.
+    const reviewers = await tx<{ id: string }[]>`
+      select m.user_id as id from membership m join role r on r.id = m.role_id
+      where 'incoming_invoice.write' = any(r.permissions)
+        and (m.valid_until is null or m.valid_until >= current_date)
+        and m.user_id is distinct from ${auth.userId}`
+    await notify(
+      tx,
+      auth.tenantId,
+      reviewers.map((r) => r.id),
+      {
+        kind: 'incoming_invoice',
+        refId: incomingId,
+        title: `Eingangsrechnung ${[data0?.supplierName, data0?.invoiceNumber].filter(Boolean).join(' ') || filename} zu prüfen`,
+        body:
+          [
+            origin.via === 'email' ? `per E-Mail${origin.from ? ` von ${origin.from}` : ''}` : null,
+            data0?.grossCents ? `brutto ${formatCents(data0.grossCents)}` : null,
+            data0?.dueDate ? `fällig ${germanDate(data0.dueDate)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || null,
+        route: `/eingangsrechnungen/${incomingId}`,
+      },
+    )
     return incomingId
   })
 }

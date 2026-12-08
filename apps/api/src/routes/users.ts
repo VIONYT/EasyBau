@@ -90,7 +90,8 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
              to_char(u.last_login_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "lastLoginAt",
              (u.id = ${auth.userId}) as "isSelf",
              to_char(m.valid_until, 'YYYY-MM-DD') as "validUntil",
-             coalesce(m.valid_until < current_date, false) as expired
+             coalesce(m.valid_until < current_date, false) as expired,
+             m.wage_group_id as "wageGroupId"
       from membership m
       join app_user u on u.id = m.user_id
       join role r on r.id = m.role_id
@@ -102,13 +103,22 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     const auth = requirePermission(request, 'users.manage')
     const { userId } = parse(userParam, request.params)
     const input = parse(updateMemberRequest, request.body)
-    if (userId === auth.userId)
+    if (userId === auth.userId && (input.roleKey !== undefined || input.validUntil !== undefined))
       throw new HttpError(409, 'Die eigene Rolle und den eigenen Zugang ändern Sie nicht selbst.')
     const roleKey = await inTenant(services, auth, async (tx) => {
       const [member] = await tx<{ roleKey: string; validUntil: string | null }[]>`
         select r.key as "roleKey", to_char(m.valid_until, 'YYYY-MM-DD') as "validUntil"
         from membership m join role r on r.id = m.role_id where m.user_id = ${userId}`
       if (!member) throw notFound('Die Person')
+      if (input.wageGroupId !== undefined) {
+        if (input.wageGroupId) {
+          const [group] = await tx`select 1 from wage_group where id = ${input.wageGroupId}`
+          if (!group)
+            throw new HttpError(400, 'Unbekannte Lohngruppe.', { wageGroupId: 'Unbekannt' })
+        }
+        await tx`update membership set wage_group_id = ${input.wageGroupId} where user_id = ${userId}`
+        if (input.roleKey === undefined && input.validUntil === undefined) return member.roleKey
+      }
       const nextRole = input.roleKey ?? member.roleKey
       const [role] = await tx<{ id: string }[]>`select id from role where key = ${nextRole}`
       if (!role) throw new HttpError(400, 'Unbekannte Rolle.', { roleKey: 'Unbekannte Rolle.' })
@@ -122,6 +132,15 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     })
     if (input.roleKey) {
       await audit(services, auth.tenantId, auth.userId, `role_changed:${roleKey}`, userId)
+    }
+    if (input.wageGroupId !== undefined) {
+      await audit(
+        services,
+        auth.tenantId,
+        auth.userId,
+        `wage_group:${input.wageGroupId ?? 'none'}`,
+        userId,
+      )
     }
     if (input.validUntil !== undefined) {
       await audit(
@@ -142,6 +161,10 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     if (userId === auth.userId) throw new HttpError(409, 'Sie können sich nicht selbst entfernen.')
     await inTenant(services, auth, async (tx) => {
       await tx`delete from project_member where user_id = ${userId}`
+      // Abwesenheiten are planning data about the person: they leave with the membership.
+      await tx`delete from absence where user_id = ${userId}`
+      await tx`delete from push_subscription where user_id = ${userId}`
+      await tx`delete from vacation_account where user_id = ${userId}`
       const deleted = await tx`delete from membership where user_id = ${userId}`.catch(
         lastAdminError,
       )

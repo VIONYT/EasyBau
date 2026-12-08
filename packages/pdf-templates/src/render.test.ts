@@ -74,7 +74,9 @@ function sampleDocument(items = 3): DocumentDetail {
     recipient: { name: 'Wohnbau Nord eG', lines: ['Lindenweg 4', '30159 Hannover'] },
     finalizedAt: '2026-11-21T10:00:00.000Z',
     purgedAt: null,
+    gaeb: false,
     changeOrderInfo: null,
+    deliveryNote: null,
     canConvertToChangeOrder: false,
     items: Array.from({ length: items }, (_, i) => ({
       id: `i${i}`,
@@ -262,5 +264,63 @@ describe('PDF/A mit Typst', () => {
     expect(text).toContain('ENTWURF')
     // Footer on every page.
     expect(text.split('Sparkasse Hannover').length - 1).toBeGreaterThanOrEqual(3)
+  })
+
+  it('prints a Lieferschein without prices, with the Empfangsbestätigung', () => {
+    const base = sampleDocument()
+    const doc: DocumentDetail = {
+      ...base,
+      type: 'delivery_note',
+      invoiceKind: null,
+      number: 'LS-2026-001',
+      paymentDueDays: null,
+      dueDate: null,
+      deliveryNote: {
+        receipt: {
+          name: 'Erika Mustermann',
+          signedAt: '2026-12-08T09:30:00Z',
+          signatureAssetId: '0190a000-0000-7000-8000-000000000001',
+        },
+        billedIn: null,
+      },
+    }
+    const letter = documentLetter(doc, {
+      watermark: null,
+      signatures: new Map([['0190a000-0000-7000-8000-000000000001', '/sig-1.png']]),
+    })
+    expect(letter.body.columns).toEqual(['Pos.', 'Leistung', 'Menge', '', ''])
+    expect(letter.body.totals).toEqual([])
+    expect(letter.body.paymentQr).toBeNull()
+    for (const item of letter.body.items) {
+      if (item.kind === 'item') expect([item.unitPrice, item.total]).toEqual(['', ''])
+      if (item.kind === 'title') expect(item.total).toBe('')
+    }
+    expect(letter.body.closingSignatures).toEqual([
+      {
+        label: 'Ware erhalten',
+        name: 'Erika Mustermann',
+        date: '08.12.2026, 10:30',
+        image: '/sig-1.png',
+      },
+    ])
+    // Not signed on the device: an empty line to sign on paper.
+    expect(
+      documentLetter(
+        { ...doc, deliveryNote: { receipt: null, billedIn: null } },
+        {
+          watermark: null,
+        },
+      ).body.closingSignatures,
+    ).toEqual([{ label: 'Ware erhalten', name: '', date: null }])
+    const { logoPosition: _, ...rest } = letter
+    const pdf = renderLetterPdf(
+      { ...rest, logo: null },
+      { assets: [{ path: '/sig-1.png', data: PNG }] },
+    )
+    if (!hasPoppler) return
+    const { text } = pdfText(pdf)
+    expect(text).toContain('Ware erhalten: Erika Mustermann')
+    expect(text).not.toContain('Gesamtbetrag')
+    expect(text).not.toContain('22,61')
   })
 })

@@ -13,6 +13,7 @@ import { formatCents, formatDateTime } from '../format'
 import { FormError, optional, SelectField, TextArea, useForm } from '../forms'
 import { type TextKey, t } from '../i18n'
 import type { Navigate } from '../router'
+import { GaebImport } from './gaeb-import'
 
 /** „Angebot“, „2. Abschlagsrechnung“, „Nachtragsangebot N01“ … */
 export function documentLabel(
@@ -54,6 +55,7 @@ export function ProjectDocuments({
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const canWrite = me.permissions.includes('document.write') && !project.archived
 
   useEffect(() => {
@@ -68,12 +70,25 @@ export function ProjectDocuments({
     <div>
       <div className="section-head">
         <h2>{t('documents.title')}</h2>
-        {canWrite && !creating ? (
-          <Button type="button" variant="primary" onClick={() => setCreating(true)}>
-            {t('documents.new')}
-          </Button>
+        {canWrite && !creating && !importing ? (
+          <div className="button-row">
+            <Button
+              type="button"
+              variant="ghost"
+              width="natural"
+              onClick={() => setImporting(true)}
+            >
+              {t('gaeb.import')}
+            </Button>
+            <Button type="button" variant="primary" onClick={() => setCreating(true)}>
+              {t('documents.new')}
+            </Button>
+          </div>
         ) : null}
       </div>
+      {importing ? (
+        <GaebImport projectId={project.id} onImported={open} onClose={() => setImporting(false)} />
+      ) : null}
       {creating && documents ? (
         <NewDocument
           projectId={project.id}

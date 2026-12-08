@@ -46,7 +46,7 @@ export const decimalText = (label: string, max = 14, decimals = 4) =>
           `${label}: Zahl mit höchstens ${decimals} Nachkommastellen erwartet.`,
         ),
     )
-const percent = (label: string) =>
+export const percent = (label: string) =>
   decimalText(label, 3).refine(
     (v) => Number(v) >= 0 && Number(v) <= 100,
     `${label} muss zwischen 0 und 100 liegen.`,
@@ -85,6 +85,8 @@ export const createDocumentRequest = z
     reason: optionalText(2000),
     /** Change orders: Nachweise (report, Aufmaßblatt, file of the project). */
     evidence: evidenceList.optional(),
+    /** Abschlagsrechnung for this rate of the Zahlungsplan of the source order (one lump sum). */
+    paymentPlanRateId: id.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.type === 'invoice' && !value.invoiceKind) {
@@ -99,6 +101,50 @@ export const createDocumentRequest = z
     }
   })
 export type CreateDocumentRequest = z.infer<typeof createDocumentRequest>
+
+/** Zahlungsplan of an order confirmation: all rates at once (rates with an `id` are kept). */
+export const paymentPlanRequest = z.object({
+  rates: z
+    .array(
+      z
+        .object({
+          id: id.optional(),
+          label: z.string().trim().min(1, 'Bezeichnung fehlt.').max(200),
+          percent: percent('Anteil').nullable().default(null),
+          amountCents: z.number().int().positive().max(100_000_000_000).nullable().default(null),
+          condition: optionalText(300),
+        })
+        .refine((r) => (r.percent === null) !== (r.amountCents === null), {
+          path: ['percent'],
+          message: 'Entweder Prozent oder Betrag angeben.',
+        })
+        .refine((r) => r.percent === null || Number(r.percent) > 0, {
+          path: ['percent'],
+          message: 'Der Anteil muss größer als 0 sein.',
+        }),
+    )
+    .max(50),
+})
+
+export interface PaymentPlanRate {
+  id: string
+  label: string
+  percent: string | null
+  amountCents: number | null
+  condition: string | null
+  /** Net amount of the rate (percent of the order's net sum, or the fixed amount). */
+  netCents: number
+  /** Abschlagsrechnung billing this rate (not cancelled); null = open. */
+  invoice: { id: string; number: string | null; status: string } | null
+}
+
+export interface PaymentPlan {
+  /** Net sum of the order confirmation (after discount). */
+  contractNetCents: number
+  rates: PaymentPlanRate[]
+  /** First open rate: suggested for the next Abschlagsrechnung. */
+  nextRateId: string | null
+}
 
 export const updateDocumentRequest = z
   .object({
@@ -254,7 +300,37 @@ export interface CancelInvoiceResult {
 }
 
 /** Festschreiben: warnings (e.g. free positions) must be confirmed explicitly. */
-export const finalizeRequest = z.object({ acknowledgeWarnings: z.boolean().default(false) })
+export const finalizeRequest = z.object({
+  acknowledgeWarnings: z.boolean().default(false),
+  /** Lieferschein: Empfangsbestätigung, signed on the device when finalizing. */
+  receipt: z
+    .object({
+      name: z.string().trim().min(1, 'Bitte den Namen eintragen.').max(200),
+      signatureAssetId: z.uuid('Bitte unterschreiben.'),
+    })
+    .optional(),
+})
+
+/** Sammelrechnung: positions of finalized Lieferscheine into an invoice draft. */
+export const applyDeliveryNotesRequest = z.object({
+  documentIds: z
+    .array(z.uuid('Ungültige ID.'))
+    .min(1, 'Bitte mindestens einen Lieferschein auswählen.')
+    .max(50),
+})
+
+export interface BillableDeliveryNote {
+  id: string
+  number: string
+  documentDate: string
+  subject: string | null
+  /** Empfang bestätigt (signed by the recipient). */
+  received: boolean
+  /** Already taken over into this draft. */
+  inThisDocument: boolean
+  /** Why it cannot be taken over (already billed or in another draft); null = possible. */
+  blocked: string | null
+}
 
 /** Result of the check before finalizing an invoice (Pflichtangaben, Regel 12). */
 export interface FinalizeCheck {
@@ -516,8 +592,15 @@ export interface DocumentDetail extends DocumentSummary {
   }
   recipient: PartyAddress | null
   finalizedAt: string | null
+  /** Imported from GAEB (X83): keeps the Ordnungszahlen of the tender, bid as X84. */
+  gaeb: boolean
   /** Anonymised after the retention period (C.12): texts replaced, originals deleted. */
   purgedAt: string | null
+  /** Lieferscheine: Empfangsbestätigung and the invoice that bills it (not cancelled). */
+  deliveryNote: {
+    receipt: { name: string; signedAt: string; signatureAssetId: string } | null
+    billedIn: { id: string; number: string } | null
+  } | null
   /** Change orders: main contract, reason. */
   changeOrderInfo: {
     contractId: string
@@ -664,3 +747,27 @@ export const saveToCatalogRequest = z.object({
   /** Save although a Leistung with the same Kurztext and Einheit exists. */
   allowDuplicate: z.boolean().default(false),
 })
+
+/** Versionsvergleich: one position of a version as compared. */
+export interface VersionItemDto {
+  oz: string | null
+  positionType: EditablePositionType | 'subtotal'
+  shortText: string
+  quantity: string | null
+  unitPriceCents: number | null
+  totalCents: number | null
+}
+
+/** Versionsvergleich (Angebot, KV, Nachtrag): what changed from `before` to `after`. */
+export interface VersionComparison {
+  before: { id: string; version: number; number: string | null; netCents: number }
+  after: { id: string; version: number; number: string | null; netCents: number }
+  changes: {
+    /** Origin of the position, the same in both versions. */
+    key: string
+    change: 'added' | 'removed' | 'changed'
+    fields: ('type' | 'text' | 'quantity' | 'unitPrice' | 'total')[]
+    before: VersionItemDto | null
+    after: VersionItemDto | null
+  }[]
+}

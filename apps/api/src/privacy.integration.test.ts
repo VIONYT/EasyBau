@@ -184,7 +184,21 @@ describe.skipIf(!process.env.DATABASE_URL)('Datenschutz bei Kontakten (integrati
       })
     ).json()
     // Only a draft: nothing to keep, so the contact is erased at once.
-    await admin.post(`/api/v1/projects/${project.id}/documents`, { type: 'quote' })
+    const quote = (
+      await admin.post(`/api/v1/projects/${project.id}/documents`, { type: 'quote' })
+    ).json()
+    // Notifications are copies of the data (0049): the one on the customer's document goes too.
+    const notify = (refId: string, title: string) =>
+      withTenant(
+        h.sql,
+        { tenantId },
+        (tx) => tx`
+        insert into notification (tenant_id, user_id, kind, ref_id, title, route)
+        select ${tenantId}, user_id, 'change_order_decided', ${refId}, ${title}, '/'
+        from membership limit 1`,
+      )
+    await notify(quote.id, 'Paula Privat')
+    await notify(project.id, 'Andere')
     const plan = await privacy(person.id)
     expect(plan).toMatchObject({ action: 'erase', usage: { projects: 1, files: 0, reports: 0 } })
     expect(
@@ -198,6 +212,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Datenschutz bei Kontakten (integrati
         from project where id = ${project.id}`,
     )
     expect(row).toMatchObject({ street: null, city: null, archived: true })
+    const titles = await withTenant(
+      h.sql,
+      { tenantId },
+      (tx) => tx<{ title: string }[]>`select title from notification`,
+    )
+    expect(titles.map((n) => n.title)).toEqual(['Andere'])
     expect(row?.name).toMatch(/^(Projekt |Gelöschtes Projekt)/)
     const [left] = await withTenant(
       h.sql,
