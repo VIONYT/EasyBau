@@ -5,6 +5,7 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 ## Unveröffentlicht
 
 ### Neu
+- **Plantafel** (`/plantafel`): Projektzeiträume als Balken nach Kalenderwochen, Ansicht nach Projekten oder nach Mitarbeitenden (Überschneidungen untereinander), 4/8/13 Wochen, Wochenenden, Feiertage und heute markiert. Mit dem Recht, Projekte zu bearbeiten, verschiebt Ziehen das Projekt und der rechte Rand ändert das Ende (auch per Tastatur). Keine Schemaänderung; Einsätze je Tag folgen später.
 - **Erinnerung an Stundenlohnzettel (Migration 0054):** Endet die Frist, einen Regiebericht dem Auftraggeber vorzulegen (VOB/B § 15 Abs. 3), heute oder morgen oder ist sie seit höchstens einer Woche abgelaufen, erhalten die Projektmitglieder und wer den Bericht angelegt hat eine Benachrichtigung (einmal je Bericht).
 
 ## 0.2.0 – 2026-11-27

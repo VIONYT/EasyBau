@@ -21,6 +21,7 @@ import { PrintScreen } from './print'
 import { ProjectScreen } from './project'
 import { Projects } from './projects'
 import { ReportScreen } from './report'
+import { Schedule } from './schedule'
 import { NotificationsScreen, SearchBox, SearchScreen, useNotifications } from './search'
 import { Security } from './security'
 import { Settings } from './settings'
@@ -29,6 +30,7 @@ import { Users } from './users'
 type Tab =
   | 'dashboard'
   | 'projects'
+  | 'schedule'
   | 'invoices'
   | 'incoming'
   | 'contacts'
@@ -74,6 +76,7 @@ export function Workspace({
   const tabs: { key: Tab; label: string; visible: boolean }[] = [
     { key: 'dashboard', label: t('nav.dashboard'), visible: !locked },
     { key: 'projects', label: t('nav.projects'), visible: !locked },
+    { key: 'schedule', label: t('nav.schedule'), visible: !locked },
     {
       key: 'invoices',
       label: t('nav.invoices'),
@@ -206,6 +209,7 @@ export function Workspace({
           />
         ) : null}
         {current.view === 'projects' ? <Projects me={me} navigate={navigate} /> : null}
+        {current.view === 'schedule' ? <Schedule me={me} navigate={navigate} /> : null}
         {current.view === 'project' ? (
           <ProjectScreen me={me} id={current.id} section={current.section} navigate={navigate} />
         ) : null}

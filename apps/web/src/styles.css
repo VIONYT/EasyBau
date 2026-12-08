@@ -2544,3 +2544,146 @@ b {
 .dashboard > .panel {
   margin-bottom: 0;
 }
+
+/* Plantafel: project periods on a timeline. The board scrolls sideways inside its own box,
+   the page itself never does (375 px). */
+.schedule-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.schedule-nav {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.schedule-board {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.schedule-row {
+  display: flex;
+  min-height: var(--touch-min);
+  border-top: 1px solid var(--color-border);
+}
+
+.schedule-head {
+  border-top: 0;
+  min-height: auto;
+}
+
+.schedule-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 9rem;
+  padding: var(--space-2);
+  overflow-wrap: break-word;
+  hyphens: auto;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+
+.schedule-track {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.schedule-week {
+  position: absolute;
+  top: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  border-left: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.schedule-head .schedule-track {
+  min-height: 1.75rem;
+}
+
+.schedule-day {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--cell);
+}
+
+.schedule-day.off {
+  background: var(--slate-100);
+}
+
+.schedule-day.today {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.schedule-bar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--color-on-primary);
+  text-align: left;
+  white-space: nowrap;
+  background: var(--color-primary);
+  border: 0;
+  border-left: 6px solid var(--color-primary);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.schedule-bar.editable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.schedule-bar.cut-start {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.schedule-bar.cut-end {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.schedule-bar[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.schedule-bar:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.schedule-bar-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: ew-resize;
+  background: color-mix(in srgb, var(--color-on-primary) 30%, transparent);
+}
+
+@media (max-width: 600px) {
+  .schedule-label {
+    flex-basis: 7rem;
+    font-size: 0.875rem;
+  }
+}

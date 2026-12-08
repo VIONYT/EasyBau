@@ -13,7 +13,7 @@ Dieses Handbuch beschreibt die Bedienung. Für die Installation und den Betrieb 
 | [1. Erste Schritte](01-erste-schritte.md) | alle | Anmelden, zweiter Faktor, Aufbau der Oberfläche, Suche, Benachrichtigungen |
 | [2. Einrichten](02-einrichten.md) | Inhaber, Büro | Firmendaten, Briefpapier, Nummernkreise, Lohngruppen, Benutzer und Rollen |
 | [3. Kontakte und Stammdaten](03-kontakte-stammdaten.md) | Büro | Kunden, Lieferanten, Leistungen, Materialien, DATANORM, CSV-Import |
-| [4. Projekte](04-projekte.md) | alle | Projekt anlegen, Ablage, Kennzahlen, Vertragssumme |
+| [4. Projekte](04-projekte.md) | alle | Projekt anlegen, Ablage, Kennzahlen, Vertragssumme, Plantafel |
 | [5. Angebot und Auftrag](05-angebot-auftrag.md) | Büro | Leistungsverzeichnis, Kalkulation, Zielpreis, Versionen, Versand, Auftragsbestätigung |
 | [6. Aufmaß](06-aufmass.md) | Baustelle, Büro | Aufmaßblätter, Formeln, Mengen übernehmen, gemeinsames Aufmaß |
 | [7. Auf der Baustelle](07-baustelle.md) | Baustelle | Bautagebuch, Berichte, Fotos, Unterschrift, offline arbeiten |

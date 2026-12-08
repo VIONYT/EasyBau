@@ -42,3 +42,14 @@ Hauptauftrag plus beauftragte Nachträge – und welche Nachträge angeboten, of
 ### Offline verfügbar machen
 
 Vor dem Weg auf eine Baustelle ohne Netz: **Offline verfügbar machen** speichert das Projekt mit Aufmaß und Bautagebuch auf dem Gerät (Kapitel 7).
+
+## Plantafel
+
+Die **Plantafel** zeigt alle Projekte mit Zeitraum (Start und Ende am Projekt) als Balken auf einer Zeitleiste nach Kalenderwochen. Wochenenden, Feiertage und der heutige Tag sind markiert.
+
+- **Ansicht:** nach **Projekten** (eine Zeile je Projekt) oder nach **Mitarbeitenden** (eine Zeile je Person mit allen Projekten, denen sie zugeordnet ist). Überschneiden sich Projekte einer Person, stehen die Balken untereinander – so fallen Doppelbelegungen auf.
+- **Zeitraum:** 4, 8 oder 13 Wochen; mit **Früher**, **Heute** und **Später** blättern.
+- **Ändern** (mit dem Recht, Projekte zu bearbeiten): Balken ziehen verschiebt das Projekt, der rechte Rand ändert das Ende. Mit der Tastatur verschieben die Pfeiltasten um einen Tag, Umschalt und Pfeiltasten ändern das Ende. Antippen öffnet das Projekt.
+- Projekte ohne Start und Ende erscheinen nicht; Projekte ohne Ende laufen bis zum rechten Rand.
+
+Geplant werden heute die Zeiträume der Projekte und die Zuordnung der Mitarbeitenden zum Projekt, noch keine Einsätze je Tag.
