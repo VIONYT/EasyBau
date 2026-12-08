@@ -26,6 +26,7 @@ import { registerChangeOrderRoutes } from './routes/change-orders.js'
 import { registerContactCsvRoutes } from './routes/contact-csv.js'
 import { registerContactRoutes } from './routes/contacts.js'
 import { registerDashboardRoutes } from './routes/dashboard.js'
+import { registerDeliveryNoteRoutes } from './routes/delivery-notes.js'
 import { registerDocumentEmailRoutes } from './routes/document-email.js'
 import { registerDocumentFinalizeRoutes } from './routes/document-finalize.js'
 import { registerDocumentSettingsRoutes } from './routes/document-settings.js'
@@ -299,6 +300,7 @@ export function buildApi({
   registerMeasurementRoutes(app, services)
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
+  registerDeliveryNoteRoutes(app, services)
   registerTimeEntryRoutes(app, services)
   registerScheduleRoutes(app, services)
   registerGaebRoutes(app, services)

@@ -1113,6 +1113,23 @@ const de = {
   'rep.measure.linkedHint':
     'Das Aufmaß selbst wird im Aufmaßblatt erfasst (Räume, Rechenwege); der Bericht druckt es mit ab und wird gemeinsam unterschrieben.',
   'rep.measure.rows': 'Maße',
+  'dn.receiptOpen': 'Unterschreiben und fertigstellen',
+  'dn.receiptTitle': 'Empfang bestätigen',
+  'dn.receiptHint':
+    'Die Person, die die Ware annimmt, trägt ihren Namen ein und unterschreibt. Der Lieferschein wird dabei fertiggestellt und mit Unterschrift, Name und Uhrzeit unveränderbar abgelegt.',
+  'dn.receiptName': 'Name der empfangenden Person',
+  'dn.receiptSignature': 'Unterschrift',
+  'dn.receiptSubmit': 'Unterschreiben und fertigstellen',
+  'dn.received': 'Empfang bestätigt von {name} am {date}.',
+  'dn.receivedAlt': 'Unterschrift von {name}',
+  'dn.notReceived': 'Empfang nicht auf dem Gerät bestätigt (auf Papier unterschreiben lassen).',
+  'dn.billedIn': 'Abgerechnet mit Rechnung {number}',
+  'dn.open': 'Noch nicht abgerechnet.',
+  'dn.apply.title': 'Lieferscheine übernehmen',
+  'dn.apply.hint':
+    'Fertige Lieferscheine dieses Projekts werden mit ihren Positionen übernommen, je Lieferschein ein Titel. Mit dem Festschreiben gelten sie als abgerechnet, nach einem Storno wieder als offen.',
+  'dn.apply.empty': 'Keine fertigen Lieferscheine in diesem Projekt.',
+  'dn.apply.received': 'Empfang bestätigt',
   'rep.apply.title': 'Berichte übernehmen',
   'rep.apply.hint':
     'Unterschriebene Regie- und Einsatzberichte werden mit Stunden je Lohngruppe, Leistungen, Material und Geräten übernommen. Preise für Leistungen, Material und Geräte bitte danach eintragen.',

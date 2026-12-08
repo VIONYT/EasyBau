@@ -68,6 +68,8 @@ export function documentLetter(
     watermark: string | null
     /** Bild-Positionen: item id → image path (assets); missing images are left out. */
     images?: ReadonlyMap<string, string>
+    /** Handwritten signatures: asset id → image path (Lieferschein: Empfangsbestätigung). */
+    signatures?: ReadonlyMap<string, string>
   },
 ): Omit<LetterPdfInput, 'logo'> & { logoPosition: LogoPosition | null } {
   const values: LetterheadValues = doc.issuer.values ?? {
@@ -76,6 +78,8 @@ export function documentLetter(
     Ort: doc.issuer.lines[1] ?? null,
   }
   const title = documentTitle(doc)
+  // Lieferschein: quantities only, no prices or totals (Entscheidung Nutzer).
+  const priced = doc.type !== 'delivery_note'
   const info = [
     { label: 'Nummer', value: doc.number ?? 'Entwurf' },
     { label: 'Datum', value: date(doc.documentDate) },
@@ -103,7 +107,7 @@ export function documentLetter(
         kind: 'title',
         oz: item.oz ?? '',
         text: item.shortText ?? '',
-        total: euro(doc.totals.titleSubtotals[item.id] ?? 0),
+        total: priced ? euro(doc.totals.titleSubtotals[item.id] ?? 0) : '',
       })
     } else if (item.positionType === 'text') {
       items.push({ kind: 'text', text: item.longText ?? item.shortText ?? '' })
@@ -116,12 +120,12 @@ export function documentLetter(
         kind: 'item',
         oz: item.oz ?? '',
         text: item.shortText ?? '',
-        note: POSITION_NOTE[item.positionType] ?? null,
+        note: priced ? (POSITION_NOTE[item.positionType] ?? null) : null,
         longText: item.longText,
         quantity:
           `${germanQuantity(item.quantity, item.unit?.decimals ?? 2)} ${item.unit?.symbol ?? ''}`.trim(),
-        unitPrice: euro(item.unitPriceCents),
-        total: counted ? euro(item.totalCents) : `(${euro(item.totalCents)})`,
+        unitPrice: priced ? euro(item.unitPriceCents) : '',
+        total: !priced ? '' : counted ? euro(item.totalCents) : `(${euro(item.totalCents)})`,
       })
     }
   }
@@ -203,7 +207,9 @@ export function documentLetter(
       subject: doc.subject,
       small,
       intro: doc.introText,
-      columns: ['Pos.', 'Leistung', 'Menge', 'EP', 'GP'],
+      columns: priced
+        ? ['Pos.', 'Leistung', 'Menge', 'EP', 'GP']
+        : ['Pos.', 'Leistung', 'Menge', '', ''],
       items,
       deductions: t.deductions.length
         ? {
@@ -231,10 +237,11 @@ export function documentLetter(
             },
           }
         : null,
-      totals,
+      totals: priced ? totals : [],
       notes,
       paymentQr: paymentQrOf(doc, options.watermark),
       closing: doc.closingText,
+      closingSignatures: priced ? [] : receiptLines(doc, options.signatures),
       blocks: [],
     },
   }
@@ -270,4 +277,25 @@ function paymentQrOf(
       `Verwendungszweck: ${doc.number}`,
     ],
   }
+}
+
+/** Empfangsbestätigung of a Lieferschein; an empty line to sign on paper while not signed. */
+function receiptLines(
+  doc: DocumentDetail,
+  signatures: ReadonlyMap<string, string> | undefined,
+): NonNullable<LetterPdfInput['body']['closingSignatures']> {
+  const receipt = doc.deliveryNote?.receipt
+  if (!receipt) return [{ label: 'Ware erhalten', name: '', date: null }]
+  return [
+    {
+      label: 'Ware erhalten',
+      name: receipt.name,
+      date: new Date(receipt.signedAt).toLocaleString('de-DE', {
+        timeZone: 'Europe/Berlin',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+      image: signatures?.get(receipt.signatureAssetId) ?? null,
+    },
+  ]
 }

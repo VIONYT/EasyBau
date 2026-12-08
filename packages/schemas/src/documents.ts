@@ -254,7 +254,37 @@ export interface CancelInvoiceResult {
 }
 
 /** Festschreiben: warnings (e.g. free positions) must be confirmed explicitly. */
-export const finalizeRequest = z.object({ acknowledgeWarnings: z.boolean().default(false) })
+export const finalizeRequest = z.object({
+  acknowledgeWarnings: z.boolean().default(false),
+  /** Lieferschein: Empfangsbestätigung, signed on the device when finalizing. */
+  receipt: z
+    .object({
+      name: z.string().trim().min(1, 'Bitte den Namen eintragen.').max(200),
+      signatureAssetId: z.uuid('Bitte unterschreiben.'),
+    })
+    .optional(),
+})
+
+/** Sammelrechnung: positions of finalized Lieferscheine into an invoice draft. */
+export const applyDeliveryNotesRequest = z.object({
+  documentIds: z
+    .array(z.uuid('Ungültige ID.'))
+    .min(1, 'Bitte mindestens einen Lieferschein auswählen.')
+    .max(50),
+})
+
+export interface BillableDeliveryNote {
+  id: string
+  number: string
+  documentDate: string
+  subject: string | null
+  /** Empfang bestätigt (signed by the recipient). */
+  received: boolean
+  /** Already taken over into this draft. */
+  inThisDocument: boolean
+  /** Why it cannot be taken over (already billed or in another draft); null = possible. */
+  blocked: string | null
+}
 
 /** Result of the check before finalizing an invoice (Pflichtangaben, Regel 12). */
 export interface FinalizeCheck {
@@ -520,6 +550,11 @@ export interface DocumentDetail extends DocumentSummary {
   gaeb: boolean
   /** Anonymised after the retention period (C.12): texts replaced, originals deleted. */
   purgedAt: string | null
+  /** Lieferscheine: Empfangsbestätigung and the invoice that bills it (not cancelled). */
+  deliveryNote: {
+    receipt: { name: string; signedAt: string; signatureAssetId: string } | null
+    billedIn: { id: string; number: string } | null
+  } | null
   /** Change orders: main contract, reason. */
   changeOrderInfo: {
     contractId: string

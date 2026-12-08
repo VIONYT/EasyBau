@@ -714,6 +714,7 @@ export async function loadDocument(
           }),
         }
       : null,
+    deliveryNote: doc.type === 'delivery_note' ? await deliveryNoteInfo(tx, id) : null,
     canConvertToChangeOrder: canConvert,
     items,
     totals: totalsOf(rows, costs, doc, await loadDeductions(tx, id)),
@@ -726,6 +727,19 @@ export async function loadDocument(
   detail.legalNotes = storedNotes ?? (doc.status === 'draft' ? legalNotesOf(detail) : [])
   detail.receivable = await loadReceivable(tx, detail, todayOf(tx))
   return { ...detail, etag: etagOf(updatedRaw) }
+}
+
+async function deliveryNoteInfo(tx: Tx, id: string): Promise<DocumentDetail['deliveryNote']> {
+  const [info] = await tx<NonNullable<DocumentDetail['deliveryNote']>[]>`
+    select (select json_build_object('name', r.signer_name, 'signedAt', r.signed_at,
+                                     'signatureAssetId', r.signature_asset_id)
+            from delivery_receipt r where r.document_id = ${id}) as receipt,
+           (select json_build_object('id', d.id, 'number', d.number)
+            from document_item i join document d on d.id = i.document_id
+            where i.delivery_note_id = ${id} and d.status not in ('draft', 'cancelled')
+              and d.invoice_kind is distinct from 'cancellation'
+            order by d.finalized_at limit 1) as "billedIn"`
+  return info ?? { receipt: null, billedIn: null }
 }
 
 /** All versions of an offer (Angebotsversionen, P2.12), oldest first. */
@@ -992,8 +1006,25 @@ export async function createDocument(
   }
 
   if (source) await copyItems(tx, source.id, documentId)
+  if (source && input.type === 'delivery_note') await suggestRestQuantities(tx, documentId)
   await recalculate(tx, documentId)
   return documentId
+}
+
+/**
+ * Lieferschein from an order: each position gets the quantity not yet delivered – ordered minus
+ * the quantities of finalized Lieferscheine with the same origin. Stays editable in the draft.
+ */
+async function suggestRestQuantities(tx: Tx, documentId: string) {
+  await tx`
+    update document_item i
+    set quantity = greatest(s.quantity - coalesce((
+          select sum(o.quantity) from document_item o join document od on od.id = o.document_id
+          where o.source_item_id = s.id and od.type = 'delivery_note' and od.status <> 'draft'
+            and od.status <> 'cancelled'), 0), 0)
+    from document_item s
+    where i.document_id = ${documentId} and s.id = i.source_item_id and i.quantity is not null
+      and s.quantity is not null`
 }
 
 /** Copies the outline of a document (Zusammenhängend erstellen), keeping the reference per item. */
@@ -1005,11 +1036,14 @@ export async function copyItems(tx: Tx, fromId: string, toId: string) {
       insert into document_item (tenant_id, document_id, parent_id, sort, position_type, oz, quantity, unit_id,
                                  unit_symbol, unit_unece_code, short_text, long_text, show_long_text, calc_mode,
                                  unit_price_cents, discount_percent, total_cents, tax_rate_percent, tax_category,
-                                 catalog_item_id, source_item_id, image_file_id, source_report_id)
+                                 catalog_item_id, source_item_id, image_file_id, source_report_id, delivery_note_id)
       select tenant_id, ${toId}, ${row.parentId ? (newIds.get(row.parentId) ?? null) : null}, sort, position_type, oz,
              quantity, unit_id, unit_symbol, unit_unece_code, short_text, long_text, show_long_text, calc_mode,
              unit_price_cents, discount_percent, total_cents, tax_rate_percent, tax_category,
-             catalog_item_id, id, image_file_id, source_report_id
+             catalog_item_id, id, image_file_id, source_report_id,
+             -- An invoice made from a Lieferschein bills it (Sammelrechnung, 0066).
+             coalesce(delivery_note_id, (select f.id from document f join document t on t.id = ${toId}
+                                         where f.id = ${fromId} and f.type = 'delivery_note' and t.type = 'invoice'))
       from document_item where id = ${row.id}
       returning id`
     const newId = (created as { id: string }).id

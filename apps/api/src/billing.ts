@@ -315,6 +315,21 @@ export async function invoiceFinalizeCheck(
 
   // Regel 12: positions from change orders only when accepted; free positions only with warning.
   for (const problem of await reportBillingProblems(tx, doc.id)) errors.push(problem)
+  // Sammelrechnung: a Lieferschein must not be billed twice (two drafts finalized one after another).
+  const billedNotes = await tx<{ note: string; invoice: string }[]>`
+    select distinct n.number as note, d.number as invoice
+    from document_item i
+    join document n on n.id = i.delivery_note_id
+    join document_item o on o.delivery_note_id = n.id
+    join document d on d.id = o.document_id
+    where i.document_id = ${doc.id} and d.id <> ${doc.id} and d.status not in ('draft', 'cancelled')
+      and d.invoice_kind is distinct from 'cancellation' and ${doc.invoiceKind !== 'cancellation'}`
+  for (const row of billedNotes) {
+    errors.push({
+      field: 'items',
+      message: `Lieferschein ${row.note} ist bereits mit Rechnung ${row.invoice} abgerechnet. Bitte die Positionen entfernen.`,
+    })
+  }
   const origins = await tx<
     {
       itemId: string

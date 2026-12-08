@@ -35,6 +35,7 @@ import { Field, FormError, optional, SelectField, TextArea, useForm, value } fro
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
 import { articlePrice } from './catalog'
+import { DeliveryNoteApplyPanel, DeliveryNoteStatus, DeliveryReceiptPanel } from './delivery-notes'
 import { DocumentEmailPanel } from './document-email'
 import { documentLabel, StatusChip } from './documents'
 import { DunningPanel } from './dunning'
@@ -762,7 +763,10 @@ function Positions({
         </Button>
       ) : null}
       {editable && !adding && doc.type === 'invoice' && doc.invoiceKind !== 'cancellation' ? (
-        <ReportApplyPanel doc={doc} apply={apply} />
+        <>
+          <ReportApplyPanel doc={doc} apply={apply} />
+          <DeliveryNoteApplyPanel doc={doc} apply={apply} />
+        </>
       ) : null}
       {editable && picking ? (
         <CatalogPicker doc={doc} titles={titles} apply={apply} onClose={() => setPicking(false)} />
@@ -1323,6 +1327,7 @@ function DocumentActions({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
+  const [receiving, setReceiving] = useState(false)
   const [cancelling, setCancelling] = useState<'cancel' | 'correct' | null>(null)
   const [partial, setPartial] = useState<string[] | null>(null)
   const cancellable =
@@ -1395,6 +1400,16 @@ function DocumentActions({
           onClick={() => run('finalize', undefined, t('q.finalizeConfirm'))}
         >
           {t('q.finalize')}
+        </Button>
+      ) : null}
+      {canWrite && doc.status === 'draft' && doc.type === 'delivery_note' && !receiving ? (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => setReceiving(true)}
+        >
+          {t('dn.receiptOpen')}
         </Button>
       ) : null}
       {canWrite && offer && doc.status === 'finalized' ? (
@@ -1542,6 +1557,7 @@ function DocumentActions({
         </p>
       ) : null}
       {doc.status === 'draft' && !billed ? <p className="hint">{t('q.finalizeHint')}</p> : null}
+      <DeliveryNoteStatus doc={doc} openDocument={(id) => navigate({ view: 'document', id })} />
       {billed && doc.status === 'draft' && !canFinalize ? (
         <p className="hint">{t('inv.noPermission')}</p>
       ) : null}
@@ -1559,6 +1575,16 @@ function DocumentActions({
             }
           }}
           onCancel={() => setCancelling(null)}
+        />
+      ) : null}
+      {receiving ? (
+        <DeliveryReceiptPanel
+          doc={doc}
+          onDone={(result) => {
+            setReceiving(false)
+            apply(result)
+          }}
+          onCancel={() => setReceiving(false)}
         />
       ) : null}
       {finalizing ? (

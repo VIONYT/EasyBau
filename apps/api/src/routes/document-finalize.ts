@@ -9,6 +9,7 @@ import { restrictedContact, usableContact } from './contacts.js'
 import { loadDocument, lockDraft, recalculate, sendDocument } from './documents.js'
 import { finalizeInvoice } from './invoices.js'
 import { archiveDocumentPdf } from './pdf.js'
+import { ownSignature } from './signatures.js'
 
 /**
  * Fertigstellen / Festschreiben (rule 2, 3). Its own module: it calls into invoices and pdf, which
@@ -23,6 +24,7 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
   app.post('/api/v1/documents/:id/finalize', async (request, reply) => {
     const auth = requirePermission(request, 'document.write')
     const { id } = parse(documentParam, request.params)
+    const body = parse(finalizeRequest, request.body ?? {})
     const doc = await inTenant(services, auth, async (tx) => {
       await lockProjectBilling(tx, id)
       const current = await lockDraft(tx, auth, id)
@@ -45,7 +47,7 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
         if (contactId && !(await usableContact(tx, contactId))) throw restrictedContact()
       }
       if (d.type === 'invoice' || d.type === 'credit_note') {
-        await finalizeInvoice(tx, auth, id, parse(finalizeRequest, request.body ?? {}))
+        await finalizeInvoice(tx, auth, id, body)
         return loadDocument(tx, auth, id)
       }
       if (!d.contactId) {
@@ -87,6 +89,21 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
           { n: string }[]
         >`select next_number(${d.type}, ${d.documentDate}::date) as n`
         number = (next as { n: string }).n
+      }
+      if (body.receipt) {
+        if (d.type !== 'delivery_note') {
+          throw new HttpError(400, 'Eine Empfangsbestätigung gibt es nur beim Lieferschein.')
+        }
+        // Signed together with finalizing: the archived PDF must already contain the receipt.
+        const image = await ownSignature(
+          tx,
+          auth,
+          body.receipt.signatureAssetId,
+          'receipt.signatureAssetId',
+        )
+        await tx`
+          insert into delivery_receipt (tenant_id, document_id, signer_name, signature_asset_id, created_by)
+          values (${auth.tenantId}, ${id}, ${body.receipt.name}, ${image}, ${auth.userId})`
       }
       await recalculate(tx, id)
       const preview = await loadDocument(tx, auth, id)

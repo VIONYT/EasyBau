@@ -15,6 +15,7 @@ Weitere Felder: **Leistung von / bis** (Pflichtangabe), Zahlungsziel, Skonto, **
 
 - **Mengen aus Aufmaß übernehmen** setzt die Mengen aus dem Leistungsaufmaß (gemessen minus bisher abgerechnet).
 - **Berichte übernehmen** holt unterschriebene Regieberichte mit ihren Stunden in die Rechnung. Leistungen, Material und Geräte kommen ohne Preis – bitte Preise eintragen.
+- **Lieferscheine übernehmen** holt fertige Lieferscheine des Projekts mit ihren Positionen und Preisen in die Rechnung, je Lieferschein ein Titel (Sammelrechnung). Mit dem Festschreiben gilt ein Lieferschein als abgerechnet (steht am Lieferschein), nach einem Storno wieder als offen.
 
 ## Festschreiben
 
