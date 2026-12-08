@@ -1,4 +1,12 @@
-import type { HolidayList, Me, Page, ProjectDetail, ProjectSummary } from '@easybau/schemas'
+import type {
+  AssignmentDto,
+  HolidayList,
+  Me,
+  Page,
+  ProjectDetail,
+  ProjectSummary,
+  TeamMember,
+} from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import {
   type CSSProperties,
@@ -10,13 +18,14 @@ import {
   useState,
 } from 'react'
 import { type ApiError, api, apiWithEtag } from '../api'
-import { FormError } from '../forms'
+import { Field, FormError, optional, SelectField, useForm, value } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import type { Navigate } from '../router'
 import {
   addDays,
   barOf,
   daysBetween,
+  doubleBooked,
   lanesOf,
   mondayOf,
   movePeriod,
@@ -71,6 +80,10 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
   const [weeks, setWeeks] = useState<Weeks>(8)
   const [grouping, setGrouping] = useState<Grouping>('projects')
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [assignments, setAssignments] = useState<AssignmentDto[]>([])
+  const [team, setTeam] = useState<TeamMember[]>([])
+  const [selected, setSelected] = useState<AssignmentDto | null>(null)
+  const [reload, setReload] = useState(0)
   const [holidays, setHolidays] = useState<Map<string, string>>(new Map())
   const [preview, setPreview] = useState<{ id: string; period: Period } | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
@@ -80,24 +93,34 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
   const last = days.at(-1)?.date as string
   const cell = ZOOM[weeks]
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reload` refetches after planning an Einsatz.
   useEffect(() => {
     let current = true
     const range = scheduleDays(start, weeks)
     setProjects(null)
+    const from = range[0]?.date as string
+    const to = range.at(-1)?.date as string
     Promise.all([
-      loadProjects(range[0]?.date as string, range.at(-1)?.date as string),
+      loadProjects(from, to),
       loadHolidays(range),
+      api<AssignmentDto[]>('GET', `/api/v1/assignments?from=${from}&to=${to}`),
     ])
-      .then(([list, dates]) => {
+      .then(([list, dates, planned]) => {
         if (!current) return
         setProjects(list)
         setHolidays(dates)
+        setAssignments(planned)
       })
       .catch((err: ApiError) => current && setError(err.message))
     return () => {
       current = false
     }
-  }, [start, weeks])
+  }, [start, weeks, reload])
+  useEffect(() => {
+    api<TeamMember[]>('GET', '/api/v1/team')
+      .then(setTeam)
+      .catch(() => undefined)
+  }, [])
 
   const save = async (project: ProjectSummary, period: Period) => {
     setSaving(project.id)
@@ -126,17 +149,54 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
     }
   }
 
-  const rows: { key: string; label: string; projectId?: string; items: ProjectSummary[] }[] =
-    grouping === 'projects'
-      ? [...(projects ?? [])]
-          .sort((a, b) => (a.startDate ?? first).localeCompare(b.startDate ?? first))
-          .map((p) => ({
-            key: p.id,
-            label: [p.number, p.name].filter(Boolean).join(' '),
-            projectId: p.id,
-            items: [p],
-          }))
-      : peopleRows(projects ?? [])
+  const saveAssignment = async (a: AssignmentDto, period: Period) => {
+    setSaving(a.id)
+    setError(null)
+    try {
+      const saved = await api<AssignmentDto>('PATCH', `/api/v1/assignments/${a.id}`, period)
+      setAssignments((all) => all.map((x) => (x.id === a.id ? saved : x)))
+    } catch (err) {
+      setError(`${a.user.displayName}: ${(err as ApiError).message}`)
+    } finally {
+      setSaving(null)
+      setPreview(null)
+    }
+  }
+  const removeAssignment = async (a: AssignmentDto) => {
+    setError(null)
+    try {
+      await api('DELETE', `/api/v1/assignments/${a.id}`)
+      setAssignments((all) => all.filter((x) => x.id !== a.id))
+      setSelected(null)
+    } catch (err) {
+      setError((err as ApiError).message)
+    }
+  }
+  const twice = doubleBooked(
+    assignments.map((a) => ({
+      id: a.id,
+      userId: a.user.id,
+      startDate: a.startDate,
+      endDate: a.endDate,
+    })),
+  )
+
+  const projectRows = [...(projects ?? [])]
+    .sort((a, b) => (a.startDate ?? first).localeCompare(b.startDate ?? first))
+    .map((p) => {
+      const label = [p.number, p.name].filter(Boolean).join(' ')
+      const item: BarItem = {
+        id: p.id,
+        name: label,
+        text: p.status?.label ?? '',
+        color: p.status?.color ?? null,
+        original: { startDate: p.startDate, endDate: p.endDate },
+        project: p,
+      }
+      return { key: p.id, label, projectId: p.id as string | undefined, items: [item] }
+    })
+  const personRows = peopleRows(team, assignments)
+  const rowCount = grouping === 'projects' ? projectRows.length : personRows.length
 
   const shift = (by: number) => setStart((s) => addDays(s, by * 7))
   const todayIndex = daysBetween(first, today())
@@ -203,12 +263,55 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
       </div>
       <p className="muted">
         {tf('schedule.range', { from: german(first), to: german(last) })}
-        {canEdit ? ` ${t('schedule.hint')}` : ''}
+        {canEdit ? ` ${t(grouping === 'projects' ? 'schedule.hint' : 'schedule.hint.people')}` : ''}
       </p>
+      {grouping === 'people' && canEdit ? (
+        <AssignmentForm team={team} onSaved={() => setReload((n) => n + 1)} />
+      ) : null}
       <FormError>{error}</FormError>
+      {selected ? (
+        <section className="panel stack" aria-live="polite">
+          <p>
+            <strong>{selected.user.displayName}</strong> ·{' '}
+            {[selected.project.number, selected.project.name].filter(Boolean).join(' ')} ·{' '}
+            {german(selected.startDate)} – {german(selected.endDate)}
+            {selected.note ? ` · ${selected.note}` : ''}
+            {twice.has(selected.id) ? ` · ${t('schedule.twice')}` : ''}
+          </p>
+          <div className="schedule-nav">
+            <Button
+              type="button"
+              width="natural"
+              onClick={() =>
+                navigate({ view: 'project', id: selected.project.id, section: 'overview' })
+              }
+            >
+              {t('schedule.openProject')}
+            </Button>
+            {canEdit ? (
+              <Button
+                type="button"
+                variant="secondary"
+                width="natural"
+                danger
+                onClick={() => removeAssignment(selected)}
+              >
+                {t('schedule.remove')}
+              </Button>
+            ) : null}
+            <Button type="button" variant="ghost" width="natural" onClick={() => setSelected(null)}>
+              {t('schedule.close')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
       {projects === null && !error ? <p className="muted">{t('common.loading')}</p> : null}
-      {projects !== null && !rows.length ? <p className="muted">{t('schedule.empty')}</p> : null}
-      {projects !== null && rows.length ? (
+      {projects !== null && !rowCount ? (
+        <p className="muted">
+          {t(grouping === 'projects' ? 'schedule.empty' : 'schedule.empty.people')}
+        </p>
+      ) : null}
+      {projects !== null && rowCount ? (
         <div className="schedule-board" style={{ '--cell': `${cell}px` } as CSSProperties}>
           <div className="schedule-row schedule-head" aria-hidden="true">
             <div className="schedule-label" />
@@ -226,9 +329,25 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
               )}
             </div>
           </div>
-          {rows.map((row) => {
+          {(grouping === 'projects' ? projectRows : personRows).map((row) => {
+            const bars = row.items.map((item) => ({
+              id: item.id,
+              name: item.name,
+              text: item.text,
+              color: item.color,
+              original: item.original,
+              warning: twice.has(item.id),
+              save: (period: Period) =>
+                'assignment' in item
+                  ? saveAssignment(item.assignment, period)
+                  : save(item.project, period),
+              open: () =>
+                'assignment' in item
+                  ? setSelected(item.assignment)
+                  : navigate({ view: 'project', id: item.project.id, section: 'overview' }),
+            }))
             // Lanes from the saved periods, so bars do not jump between lanes while dragging.
-            const lanes = lanesOf(row.items.map((p) => barOf(p, days) ?? { from: -1, to: -1 }))
+            const lanes = lanesOf(bars.map((b) => barOf(b.original, days) ?? { from: -1, to: -1 }))
             return (
               <div className="schedule-row" key={row.key}>
                 <div className="schedule-label">
@@ -267,20 +386,23 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
                       />
                     ) : null,
                   )}
-                  {row.items.map((p, i) => (
-                    <ProjectBar
-                      key={p.id}
+                  {bars.map((b, i) => (
+                    <ScheduleBar
+                      key={b.id}
                       top={(lanes[i] ?? 0) * LANE}
-                      project={p}
-                      period={preview?.id === p.id ? preview.period : p}
+                      name={b.name}
+                      text={b.text}
+                      color={b.color}
+                      warning={b.warning}
+                      original={b.original}
+                      period={preview?.id === b.id ? preview.period : b.original}
                       days={days}
                       cell={cell}
                       canEdit={canEdit && saving === null}
-                      busy={saving === p.id}
-                      showName={grouping === 'people'}
-                      onPreview={(period) => setPreview(period ? { id: p.id, period } : null)}
-                      onSave={(period) => save(p, period)}
-                      onOpen={() => navigate({ view: 'project', id: p.id, section: 'overview' })}
+                      busy={saving === b.id}
+                      onPreview={(period) => setPreview(period ? { id: b.id, period } : null)}
+                      onSave={b.save}
+                      onOpen={b.open}
                     />
                   ))}
                 </div>
@@ -293,41 +415,65 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
   )
 }
 
-/** Rows per person: every project the person is a member of. */
-function peopleRows(projects: readonly ProjectSummary[]) {
-  const people = new Map<string, { name: string; items: ProjectSummary[] }>()
-  for (const p of projects)
-    for (const m of p.members) {
-      const row = people.get(m.id) ?? { name: m.displayName, items: [] }
-      row.items.push(p)
-      people.set(m.id, row)
-    }
+type BarItem = {
+  id: string
+  /** Project number and name. */
+  name: string
+  /** Shown on the bar: project status, or the project name on an Einsatz. */
+  text: string
+  color: string | null
+  original: Period
+} & ({ project: ProjectSummary } | { assignment: AssignmentDto })
+
+/** Rows per person (everyone in the team, also without Einsätze, so they can be planned). */
+function peopleRows(team: readonly TeamMember[], assignments: readonly AssignmentDto[]) {
+  const people = new Map<string, { name: string; items: BarItem[] }>(
+    team.map((m) => [m.id, { name: m.displayName, items: [] }]),
+  )
+  for (const a of assignments) {
+    const row = people.get(a.user.id) ?? { name: a.user.displayName, items: [] }
+    row.items.push({
+      id: a.id,
+      name: [a.project.number, a.project.name].filter(Boolean).join(' '),
+      text: a.project.name,
+      color: a.project.color,
+      original: { startDate: a.startDate, endDate: a.endDate },
+      assignment: a,
+    })
+    people.set(a.user.id, row)
+  }
   return [...people.entries()]
     .sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de'))
-    .map(([key, row]) => ({ key, label: row.name, items: row.items }))
+    .map(([key, row]) => ({ key, label: row.name, projectId: undefined, items: row.items }))
 }
 
-function ProjectBar({
-  project,
+function ScheduleBar({
+  name,
+  text,
+  color,
+  warning,
+  original,
   period,
   days,
   cell,
   canEdit,
   busy,
   top,
-  showName,
   onPreview,
   onSave,
   onOpen,
 }: {
-  project: ProjectSummary
+  name: string
+  text: string
+  color: string | null
+  warning: boolean
+  original: Period
   period: Period
   days: readonly ScheduleDay[]
   cell: number
   canEdit: boolean
   busy: boolean
   top: number
-  showName: boolean
   onPreview: (period: Period | null) => void
   onSave: (period: Period) => void
   onOpen: () => void
@@ -335,7 +481,6 @@ function ProjectBar({
   const drag = useRef<{ x: number; mode: 'move' | 'end'; moved: boolean } | null>(null)
   const bar = barOf(period, days)
   if (!bar) return null
-  const original: Period = { startDate: project.startDate, endDate: project.endDate }
   const change = (mode: 'move' | 'end', by: number) =>
     mode === 'move' ? movePeriod(original, by) : resizePeriodEnd(original, by)
 
@@ -368,10 +513,9 @@ function ProjectBar({
     onSave(change(e.shiftKey ? 'end' : 'move', e.key === 'ArrowLeft' ? -1 : 1))
   }
 
-  const name = [project.number, project.name].filter(Boolean).join(' ')
   const label = `${name}: ${german(period.startDate)} – ${german(period.endDate)}${
-    canEdit ? `. ${t('schedule.keys')}` : ''
-  }`
+    warning ? `, ${t('schedule.twice')}` : ''
+  }${canEdit ? `. ${t('schedule.keys')}` : ''}`
   return (
     <button
       type="button"
@@ -380,12 +524,13 @@ function ProjectBar({
         bar.cutStart ? 'cut-start' : '',
         bar.cutEnd ? 'cut-end' : '',
         canEdit ? 'editable' : '',
+        warning ? 'twice' : '',
       ].join(' ')}
       style={{
         top: top + 4,
         left: bar.from * cell,
         width: (bar.to - bar.from + 1) * cell,
-        borderLeftColor: project.status?.color ?? undefined,
+        borderLeftColor: color ?? undefined,
       }}
       aria-label={label}
       aria-busy={busy || undefined}
@@ -406,10 +551,85 @@ function ProjectBar({
         onOpen()
       }}
     >
-      <span className="schedule-bar-text">{showName ? name : (project.status?.label ?? '')}</span>
+      <span className="schedule-bar-text">{text}</span>
       {canEdit && period.endDate && !bar.cutEnd ? (
         <span className="schedule-handle" data-handle="end" aria-hidden="true" />
       ) : null}
     </button>
+  )
+}
+
+/** Einsatz planen: a person on a project for a period of days (Plantafel Stufe 2). */
+function AssignmentForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => void }) {
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  useEffect(() => {
+    api<Page<ProjectSummary>>('GET', '/api/v1/projects?limit=100')
+      .then((p) => setProjects(p.items))
+      .catch(() => undefined)
+  }, [])
+  const form = useForm(
+    (data) =>
+      api<AssignmentDto>('POST', '/api/v1/assignments', {
+        id: crypto.randomUUID(),
+        userId: value(data, 'userId'),
+        projectId: value(data, 'projectId'),
+        startDate: value(data, 'startDate'),
+        endDate: value(data, 'endDate'),
+        note: optional(data, 'note'),
+      }),
+    onSaved,
+  )
+  return (
+    <details className="panel">
+      <summary>{t('schedule.plan')}</summary>
+      <form className="stack" onSubmit={form.onSubmit} noValidate>
+        <div className="row">
+          <SelectField
+            label={t('schedule.person')}
+            name="userId"
+            options={[
+              { value: '', label: t('schedule.choosePerson') },
+              ...team.map((m) => ({ value: m.id, label: m.displayName })),
+            ]}
+            error={form.fieldErrors.userId}
+          />
+          <SelectField
+            label={t('time.project')}
+            name="projectId"
+            options={[
+              { value: '', label: t('time.chooseProject') },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: [p.number, p.name].filter(Boolean).join(' '),
+              })),
+            ]}
+            error={form.fieldErrors.projectId}
+          />
+        </div>
+        <div className="row">
+          <Field
+            label={t('schedule.from')}
+            name="startDate"
+            type="date"
+            required
+            defaultValue={today()}
+            error={form.fieldErrors.startDate}
+          />
+          <Field
+            label={t('schedule.to')}
+            name="endDate"
+            type="date"
+            required
+            defaultValue={today()}
+            error={form.fieldErrors.endDate}
+          />
+        </div>
+        <Field label={t('time.note')} name="note" error={form.fieldErrors.note} />
+        <FormError>{form.error}</FormError>
+        <Button type="submit" width="natural" disabled={form.busy}>
+          {t('schedule.planSave')}
+        </Button>
+      </form>
+    </details>
   )
 }

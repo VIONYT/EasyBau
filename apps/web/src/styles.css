@@ -2729,3 +2729,9 @@ b {
   padding: 0;
   border: 0;
 }
+
+/* Einsatz on a day the person is planned elsewhere, too (only a hint, not an error) */
+.schedule-bar.twice {
+  outline: 2px dashed var(--color-warning);
+  outline-offset: -2px;
+}

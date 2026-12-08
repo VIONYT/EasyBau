@@ -50,6 +50,7 @@ import { registerReceivableRoutes } from './routes/receivables.js'
 import { registerReportBillingRoutes } from './routes/report-billing.js'
 import { registerReportRoutes } from './routes/reports.js'
 import { registerRetentionRoutes } from './routes/retention.js'
+import { registerScheduleRoutes } from './routes/schedule.js'
 import { registerSettingsRoutes } from './routes/settings.js'
 import { registerSignatureRoutes } from './routes/signatures.js'
 import { registerTimeEntryRoutes } from './routes/time-entries.js'
@@ -297,6 +298,7 @@ export function buildApi({
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
   registerTimeEntryRoutes(app, services)
+  registerScheduleRoutes(app, services)
   registerChangeOrderRoutes(app, services)
   registerAccountRoutes(app, services)
   registerContactCsvRoutes(app, services)

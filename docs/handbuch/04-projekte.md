@@ -47,9 +47,15 @@ Vor dem Weg auf eine Baustelle ohne Netz: **Offline verfügbar machen** speicher
 
 Die **Plantafel** zeigt alle Projekte mit Zeitraum (Start und Ende am Projekt) als Balken auf einer Zeitleiste nach Kalenderwochen. Wochenenden, Feiertage und der heutige Tag sind markiert.
 
-- **Ansicht:** nach **Projekten** (eine Zeile je Projekt) oder nach **Mitarbeitenden** (eine Zeile je Person mit allen Projekten, denen sie zugeordnet ist). Überschneiden sich Projekte einer Person, stehen die Balken untereinander – so fallen Doppelbelegungen auf.
+- **Ansicht:** nach **Projekten** (eine Zeile je Projekt, Balken = Projektzeitraum) oder nach **Mitarbeitenden** (eine Zeile je Person, Balken = ihre **Einsätze**).
 - **Zeitraum:** 4, 8 oder 13 Wochen; mit **Früher**, **Heute** und **Später** blättern.
-- **Ändern** (mit dem Recht, Projekte zu bearbeiten): Balken ziehen verschiebt das Projekt, der rechte Rand ändert das Ende. Mit der Tastatur verschieben die Pfeiltasten um einen Tag, Umschalt und Pfeiltasten ändern das Ende. Antippen öffnet das Projekt.
+- **Ändern** (mit dem Recht, Projekte zu bearbeiten): Balken ziehen verschiebt das Projekt bzw. den Einsatz, der rechte Rand ändert das Ende. Mit der Tastatur verschieben die Pfeiltasten um einen Tag, Umschalt und Pfeiltasten ändern das Ende. Antippen öffnet das Projekt bzw. zeigt den Einsatz mit **Projekt öffnen** und **Einsatz entfernen**.
 - Projekte ohne Start und Ende erscheinen nicht; Projekte ohne Ende laufen bis zum rechten Rand.
 
-Geplant werden heute die Zeiträume der Projekte und die Zuordnung der Mitarbeitenden zum Projekt, noch keine Einsätze je Tag.
+### Einsätze planen
+
+Ein **Einsatz** legt fest, wer von wann bis wann auf welchem Projekt arbeitet. In der Ansicht **Mitarbeitende** öffnet **Einsatz planen** das Formular (Person, Projekt, Von, Bis, Notiz); ein einzelner Tag ist Von = Bis. Wer eingeplant wird, wird automatisch Mitglied des Projekts.
+
+- Ist eine Person an einem Tag mehrfach eingeplant (z. B. vormittags und nachmittags auf zwei Baustellen), ist das erlaubt; die Balken sind gestrichelt umrandet und tragen den Hinweis „am selben Tag mehrfach eingeplant“.
+- **Heute auf der Baustelle** auf der Übersicht zeigt die Projekte, auf denen Sie heute eingeplant sind. Ohne Einsatz für heute erscheinen wie bisher Ihre Projekte, die heute laufen.
+- Einsätze stehen in der Datenschutzauskunft der Person.

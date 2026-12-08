@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDays,
   barOf,
+  doubleBooked,
   isoWeek,
   lanesOf,
   mondayOf,
@@ -105,5 +106,22 @@ describe('Plantafel dates', () => {
         { from: 3, to: 5 },
       ]),
     ).toEqual([0, 1])
+  })
+
+  it('marks a person planned twice on the same day', () => {
+    const a = (id: string, userId: string, startDate: string, endDate: string) => ({
+      id,
+      userId,
+      startDate,
+      endDate,
+    })
+    expect(
+      doubleBooked([
+        a('1', 'anna', '2026-12-07', '2026-12-09'),
+        a('2', 'anna', '2026-12-09', '2026-12-09'),
+        a('3', 'anna', '2026-12-10', '2026-12-11'),
+        a('4', 'ben', '2026-12-07', '2026-12-11'),
+      ]),
+    ).toEqual(new Set(['1', '2']))
   })
 })

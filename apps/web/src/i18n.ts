@@ -111,6 +111,19 @@ const de = {
   'schedule.hint':
     'Balken ziehen verschiebt das Projekt, der rechte Rand ändert das Ende. Antippen öffnet das Projekt.',
   'schedule.keys': 'Pfeiltasten verschieben um einen Tag, Umschalt und Pfeiltasten ändern das Ende',
+  'schedule.hint.people':
+    'Balken ziehen verschiebt den Einsatz, der rechte Rand ändert das Ende. Antippen zeigt den Einsatz.',
+  'schedule.empty.people': 'Noch keine Mitarbeitenden. Einsätze planen Sie oben.',
+  'schedule.plan': 'Einsatz planen',
+  'schedule.planSave': 'Einsatz speichern',
+  'schedule.person': 'Person',
+  'schedule.choosePerson': 'Person wählen',
+  'schedule.from': 'Von',
+  'schedule.to': 'Bis',
+  'schedule.twice': 'am selben Tag mehrfach eingeplant',
+  'schedule.openProject': 'Projekt öffnen',
+  'schedule.remove': 'Einsatz entfernen',
+  'schedule.close': 'Schließen',
   'schedule.empty':
     'Keine Projekte mit Zeitraum in diesen Wochen. Start und Ende legen Sie am Projekt fest.',
   'nav.contacts': 'Kontakte',

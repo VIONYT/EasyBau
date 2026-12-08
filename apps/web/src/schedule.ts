@@ -106,3 +106,20 @@ export function lanesOf(bars: readonly { from: number; to: number }[]): number[]
   }
   return lanes
 }
+
+/** Ids of assignments that share at least one day with another assignment of the same person. */
+export function doubleBooked(
+  assignments: readonly { id: string; userId: string; startDate: string; endDate: string }[],
+): Set<string> {
+  const ids = new Set<string>()
+  for (const a of assignments)
+    for (const b of assignments)
+      if (
+        a.id !== b.id &&
+        a.userId === b.userId &&
+        a.startDate <= b.endDate &&
+        b.startDate <= a.endDate
+      )
+        ids.add(a.id)
+  return ids
+}

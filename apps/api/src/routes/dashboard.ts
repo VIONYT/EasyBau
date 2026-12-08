@@ -78,9 +78,16 @@ async function siteOverview(tx: Tx, auth: AuthContext, today: string): Promise<D
            to_char(p.start_date, 'YYYY-MM-DD') as "startDate", to_char(p.end_date, 'YYYY-MM-DD') as "endDate"
     from project p left join project_status s on s.id = p.status_id
     where p.archived_at is null and coalesce(s.is_closed, false) = false
-      and exists (select 1 from project_member m where m.project_id = p.id and m.user_id = ${auth.userId})
-      and p.start_date <= ${today}::date and (p.end_date is null or p.end_date >= ${today}::date)
-    order by p.start_date, p.name limit 10`
+      and case
+        -- Planned on the Plantafel today: exactly those sites; otherwise own projects running today.
+        when exists (select 1 from schedule_assignment a where a.user_id = ${auth.userId}
+                       and ${today}::date between a.start_date and a.end_date)
+        then exists (select 1 from schedule_assignment a where a.project_id = p.id and a.user_id = ${auth.userId}
+                       and ${today}::date between a.start_date and a.end_date)
+        else exists (select 1 from project_member m where m.project_id = p.id and m.user_id = ${auth.userId})
+          and p.start_date <= ${today}::date and (p.end_date is null or p.end_date >= ${today}::date)
+      end
+    order by p.start_date nulls last, p.name limit 10`
   return { today, recentProjects, todaysSites }
 }
 
