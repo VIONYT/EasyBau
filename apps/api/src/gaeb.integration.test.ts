@@ -55,6 +55,8 @@ describe.skipIf(!process.env.DATABASE_URL)('GAEB (integration)', () => {
     expect(unknown).toMatchObject({ unknownUnits: ['Rolle5'], documentId: null })
     expect(unknown.problems[0]).toContain('Einheit „Rolle5“ ist unbekannt')
     expect((await admin.post(url, { xml: '<GAEB/>' })).statusCode).toBe(400)
+    // The original goes to the Ablage: a name that does not fit the content is refused (no 500).
+    expect((await admin.post(url, { xml: x83(), filename: 'lv.pdf' })).statusCode).toBe(400)
 
     const preview = (await admin.post(url, { xml: x83() })).json() as GaebImportResult
     expect(preview).toMatchObject({ dryRun: true, phase: '83', titles: 2, items: 3, problems: [] })

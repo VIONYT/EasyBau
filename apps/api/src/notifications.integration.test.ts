@@ -1,7 +1,8 @@
+import { withTenant } from '@easybau/db'
 import type { NotificationList, NotificationSettings, ReportDetail } from '@easybau/schemas'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Services } from './context.js'
-import { runDailyReminders } from './routes/notifications.js'
+import { notify, runDailyReminders } from './routes/notifications.js'
 import { todayIn } from './routes/receivable-state.js'
 import { Client, createHarness, type Harness } from './testing/harness.js'
 
@@ -265,5 +266,26 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
       select id from app_user where email = 'buero@example.test'`
     expect((await admin.post(`/api/v1/users/${user?.id}/reset-mfa`, {})).statusCode).toBe(204)
     expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(0)
+  })
+
+  it('keeps titles from outside text on one line and within the limits', async () => {
+    const [user] = await h.adminSql<{ id: string; tenantId: string }[]>`
+      select u.id, m.tenant_id as "tenantId" from app_user u join membership m on m.user_id = u.id
+      where u.email = 'buero@example.test'`
+    const { id, tenantId } = user as { id: string; tenantId: string }
+    await withTenant(h.sql, { tenantId, userId: id }, (tx) =>
+      notify(tx, tenantId, [id], {
+        kind: 'incoming_invoice',
+        refId: '0195f3c4-0000-7000-8000-00000000eeee',
+        title: `Lieferant\r\nBcc: x@example.test ${'X'.repeat(400)}`,
+        body: 'Y'.repeat(2000),
+        route: '/',
+      }),
+    )
+    const [row] = await h.adminSql<{ title: string; body: string }[]>`
+      select title, body from notification where ref_id = '0195f3c4-0000-7000-8000-00000000eeee'`
+    expect(row?.title).toMatch(/^Lieferant Bcc: /)
+    expect(row?.title).toHaveLength(300)
+    expect(row?.body).toHaveLength(1000)
   })
 })

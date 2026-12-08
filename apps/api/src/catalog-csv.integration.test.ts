@@ -234,6 +234,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Stammdaten CSV (integration)', () =>
       await lead.get(`/api/v1/catalog/items/${wall.id}/prices`)
     ).json() as CatalogPriceChange[]
     expect(hidden[0]?.costCents).toBeNull()
+    // Only the EK changes: without price.view not even the when and who.
+    await h.adminSql`update catalog_item set cost_cents = cost_cents + 1 where id = ${wall.id}`
+    expect((await admin.get(`/api/v1/catalog/items/${wall.id}/prices`)).json()).toHaveLength(3)
+    expect((await lead.get(`/api/v1/catalog/items/${wall.id}/prices`)).json()).toHaveLength(2)
 
     // An archived entry with the same Artikelnummer is not created again.
     // Archivieren: out of the list, in the archived list, still readable, not editable.

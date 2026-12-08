@@ -100,6 +100,7 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
           auth,
           body.receipt.signatureAssetId,
           'receipt.signatureAssetId',
+          'other',
         )
         await tx`
           insert into delivery_receipt (tenant_id, document_id, signer_name, signature_asset_id, created_by)

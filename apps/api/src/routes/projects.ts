@@ -29,6 +29,7 @@ import {
   parse,
 } from '../http.js'
 import { usableContact } from './contacts.js'
+import { todayOf } from './receivable-state.js'
 
 const idParam = z.object({ id: z.uuid('Ungültige ID.') })
 
@@ -116,6 +117,9 @@ async function replaceMembers(
 ) {
   if (!memberIds) return
   await tx`delete from project_member where project_id = ${projectId}`
+  // Removed from the team = no longer planned there (past Einsätze stay as history).
+  await tx`delete from schedule_assignment where project_id = ${projectId}
+           and user_id <> all(${[...new Set(memberIds)]}::uuid[]) and end_date >= ${todayOf(tx)}::date`
   for (const userId of new Set(memberIds)) {
     await tx`insert into project_member (tenant_id, project_id, user_id) values (${tenantId}, ${projectId}, ${userId})`
   }

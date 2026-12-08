@@ -168,7 +168,7 @@ export function readGaeb(xml: string): GaebLv {
         nodes.push({
           kind: 'title',
           oz,
-          text: plain(child(el, 'LblTx')) || oz,
+          text: (plain(child(el, 'LblTx')) || oz).slice(0, 500),
           children: walk(child(el, 'BoQBody'), parts),
         })
       } else if (el.name === 'Item') {

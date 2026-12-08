@@ -178,5 +178,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Handschriftliche Unterschrift (integ
     const pdf = await admin.get(`${url}/pdf`)
     expect(pdf.statusCode).toBe(200)
     expect(pdf.headers['content-type']).toBe('application/pdf')
+    // The customer's signature, drawn on this device, never becomes the own one.
+    expect((await admin.put('/api/v1/me/signature', { assetId: clientAsset })).statusCode).toBe(400)
   })
 })

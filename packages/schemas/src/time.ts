@@ -38,6 +38,10 @@ export const timeEntryQuery = z
     projectId: id.optional(),
   })
   .refine((v) => v.from <= v.to, { path: ['to'], message: 'Das Ende liegt vor dem Beginn.' })
+  .refine((v) => Date.parse(v.to) - Date.parse(v.from) <= 366 * 86_400_000, {
+    path: ['to'],
+    message: 'Höchstens ein Jahr auf einmal.',
+  })
 
 export const timeApproveRequest = z.object({ ids: z.array(id).min(1).max(500) })
 

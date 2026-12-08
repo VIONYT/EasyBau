@@ -628,6 +628,7 @@ export function registerReportRoutes(app: FastifyInstance, services: Services) {
           auth,
           signature.signatureAssetId,
           `signatures.${index}.signatureAssetId`,
+          signature.role === 'contractor' ? 'self' : 'other',
         )
         await tx`
           insert into report_signature (tenant_id, report_id, signer_name, signer_role, image_asset_id)

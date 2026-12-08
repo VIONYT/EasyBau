@@ -204,6 +204,32 @@ describe.skipIf(!process.env.DATABASE_URL)('Zeiterfassung (integration)', () => 
     expect(figures.actualHours).toBe('29.75')
   })
 
+  it('needs a second person to approve own times, except for the owner', async () => {
+    const pl = await join('projektleitung@example.test', 'project_lead', 'Projektleitung')
+    const site = (
+      await office.post('/api/v1/projects', { name: 'Büro', memberIds: [pl.id] })
+    ).json()
+    const [own] = (
+      await entry(pl.client, {
+        projectId: site.id,
+        workDate: '2026-12-10',
+        start: '07:00',
+        end: '09:00',
+      })
+    ).json() as TimeEntryDto[]
+    expect(
+      (await pl.client.post('/api/v1/time-entries/approve', { ids: [own?.id] })).json(),
+    ).toEqual({ approved: 0 })
+    expect((await office.post('/api/v1/time-entries/approve', { ids: [own?.id] })).json()).toEqual({
+      approved: 1,
+    })
+    // At most one year per list or export.
+    expect(
+      (await office.get('/api/v1/time-entries/export.csv?from=2024-01-01&to=2026-12-31'))
+        .statusCode,
+    ).toBe(400)
+  })
+
   it('lists the own working times in the privacy report (Art. 15 DSGVO)', async () => {
     const report = JSON.parse((await worker.get('/api/v1/auth/privacy-report')).body)
     const times = report.Arbeitszeiten as { Tag: string; Status: string }[]

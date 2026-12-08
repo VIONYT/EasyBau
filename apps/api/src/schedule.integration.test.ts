@@ -83,7 +83,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
     expect(seen).toHaveLength(2)
   })
 
-  it('hides a site from a person removed from the project, despite a leftover assignment', async () => {
+  it('drops the running Einsätze of a person removed from the project and hides the site', async () => {
     const ids = async () =>
       (await worker.get('/api/v1/dashboard/site'))
         .json()
@@ -92,11 +92,15 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
       200,
     )
     expect((await worker.get(`/api/v1/projects/${siteA}`)).statusCode).toBe(404)
-    // The stale assignment on A no longer shows A and does not hide B (member, running today).
+    // The Einsatz on A (07.–09.12.) is gone; B (member, running today) shows instead.
     expect(await ids()).toEqual([siteB])
-    expect(
-      (await office.patch(`/api/v1/projects/${siteA}`, { memberIds: [workerId] })).statusCode,
-    ).toBe(200)
+    const left = (
+      await office.get('/api/v1/assignments?from=2026-12-07&to=2026-12-13')
+    ).json() as AssignmentDto[]
+    expect(left.map((a) => a.project.id)).toEqual([siteB])
+    // Replanned on A: member again, A shows.
+    const again = await plan({ startDate: '2026-12-07', endDate: '2026-12-09', note: 'Estrich' })
+    expect(again.statusCode, again.body).toBe(201)
     expect(await ids()).toEqual([siteA])
   })
 
@@ -135,6 +139,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
     const again = await plan(body)
     expect(again.statusCode).toBe(200)
     expect(again.json().id).toBe(id)
+    // The same id on another project reveals nothing: the id is taken.
+    expect((await plan({ ...body, projectId: siteB })).statusCode).toBe(409)
     expect(
       (
         await plan({
@@ -175,6 +181,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
       endDate: '2026-12-22',
     })
     expect(absence.statusCode, absence.body).toBe(201)
+    // Only working members of the company (same rule as for Einsätze).
+    expect(
+      (
+        await office.post('/api/v1/absences', {
+          userId: '0195f3c4-0000-7000-8000-00000000dddd',
+          kind: 'sick',
+          startDate: '2026-12-21',
+          endDate: '2026-12-21',
+        })
+      ).statusCode,
+    ).toBe(400)
     expect(
       (
         await worker.post('/api/v1/absences', {

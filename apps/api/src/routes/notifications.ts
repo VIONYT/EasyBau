@@ -58,10 +58,19 @@ export async function notify(
   tx: Tx,
   tenantId: string,
   userIds: readonly string[],
-  n: NewNotification,
+  input: NewNotification,
 ): Promise<void> {
   const users = [...new Set(userIds)]
   if (!users.length) return
+  // Titles carry outside text (supplier names): one line, within the column limits, so a long or
+  // multi-line name never breaks the e-mail subject or the action that triggered it.
+  const clip = (text: string, max: number) =>
+    text.length > max ? `${text.slice(0, max - 1)}…` : text
+  const n = {
+    ...input,
+    title: clip(input.title.replace(/[\r\n\t]+/g, ' ').trim(), 300),
+    body: input.body == null ? input.body : clip(input.body, 1000),
+  }
   const inserted = await tx<{ userId: string }[]>`
     insert into notification (tenant_id, user_id, kind, ref_id, title, body, route)
     select ${tenantId}, u, ${n.kind}, ${n.refId}, ${n.title}, ${n.body ?? null}, ${n.route}

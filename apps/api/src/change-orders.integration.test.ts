@@ -335,6 +335,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Nachträge und Vertragssumme (integr
     const v2 = res.json() as DocumentDetail
     expect(v2).toMatchObject({ version: 2, status: 'draft' })
     expect(v2.changeOrderInfo?.reason).toBe('Neue Fliesen')
+    // A version keeps the type of its predecessor (number and decision hang on it).
+    expect(
+      (await admin.post(`/api/v1/documents/${v2.id}/convert`, { to: 'quote' })).statusCode,
+    ).toBe(409)
     // The draft does not replace version 1 yet.
     let orders = (await contractOf()).changeOrders.filter((o) => o.reason === 'Neue Fliesen')
     expect(orders.map((o) => o.id)).toEqual([v1.id])

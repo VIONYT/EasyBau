@@ -107,13 +107,14 @@ export function registerScheduleRoutes(app: FastifyInstance, services: Services)
     const auth = requirePermission(request, 'project.write')
     const input = parse(assignmentRequest, request.body)
     const result = await inTenant(services, auth, async (tx) => {
+      await requireVisibleProject(tx, auth, input.projectId)
       if (input.id) {
         const existing = await one(tx, input.id)
-        if (existing) return { status: 200, item: existing }
+        // A replay answers only for the same project, so no other Einsatz is revealed.
+        if (existing?.project.id === input.projectId) return { status: 200, item: existing }
         const [taken] = await tx`select 1 from schedule_assignment where id = ${input.id}`
         if (taken) throw new HttpError(409, 'Die ID ist vergeben.')
       }
-      await requireVisibleProject(tx, auth, input.projectId)
       const [member] = await tx`
         select 1 from membership m join role r on r.id = m.role_id
         where m.user_id = ${input.userId} and r.key <> 'auditor'
@@ -190,7 +191,10 @@ export function registerScheduleRoutes(app: FastifyInstance, services: Services)
         const existing = await oneAbsence(tx, auth, input.id)
         if (existing) return { status: 200, item: existing }
       }
-      const [member] = await tx`select 1 from membership where user_id = ${input.userId}`
+      const [member] = await tx`
+        select 1 from membership m join role r on r.id = m.role_id
+        where m.user_id = ${input.userId} and r.key <> 'auditor'
+          and (m.valid_until is null or m.valid_until >= current_date)`
       if (!member)
         throw new HttpError(400, 'Diese Person gehört nicht zur Firma.', { userId: 'Unbekannt' })
       const [row] = await tx<{ id: string }[]>`

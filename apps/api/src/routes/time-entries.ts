@@ -284,7 +284,9 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
             (select w.cost_per_hour_cents from membership m join wage_group w on w.id = m.wage_group_id
              where m.user_id = t.user_id),
             (select cost_per_hour_cents from wage_group where is_active order by sort, name limit 1))
-        where id in ${tx(ids)} and approved_at is null`
+        where id in ${tx(ids)} and approved_at is null
+          -- Four eyes: own times only for whoever runs the company (tenant.manage).
+          and (t.user_id <> ${auth.userId} or ${auth.permissions.has('tenant.manage')})`
       return { approved: updated.count }
     })
   })

@@ -3,6 +3,7 @@ import type { Sql } from '@easybau/db'
 import type { Logger } from 'pino'
 
 interface PushMessage {
+  id: string
   endpoint: string
   p256dh: string
   auth: string
@@ -41,10 +42,12 @@ export async function dispatchPush(
           TTL: '86400',
         },
         body: new Uint8Array(encryptPush(payload, m)),
+        // The endpoint was checked when subscribing; a redirect could lead anywhere.
+        redirect: 'manual',
         signal: AbortSignal.timeout(15_000),
       })
       if (res.status === 404 || res.status === 410) {
-        await sql`select drop_push_subscription(${m.endpoint})`
+        await sql`select drop_push_subscription(${m.id})`
       } else if (res.ok) {
         sent++
       } else {

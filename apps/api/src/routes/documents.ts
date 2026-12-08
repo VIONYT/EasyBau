@@ -1670,6 +1670,10 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
         throw new HttpError(409, 'Nur Angebote und Nachtragsangebote lassen sich umschalten.')
       }
       if (d.type === input.to) return loadDocument(tx, auth, id)
+      // A version belongs to its predecessor's type (number, decision); only a first version switches.
+      const [versioned] =
+        await tx`select 1 from document where id = ${id} and previous_version_id is not null`
+      if (versioned) throw new HttpError(409, 'Eine neue Version lässt sich nicht umschalten.')
       if (input.to === 'change_order') {
         await tx`select 1 from project where id = ${current.projectId} for update`
         if (!(await projectFacts(tx, current.projectId)).hasContract) {

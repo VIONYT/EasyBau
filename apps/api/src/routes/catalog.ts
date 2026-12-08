@@ -570,7 +570,11 @@ export function registerCatalogRoutes(app: FastifyInstance, services: Services) 
                c.cost_cents::float8 as "costCents", c.price_cents::float8 as "priceCents"
         from catalog_price_change c left join app_user u on u.id = c.changed_by
         where c.catalog_item_id = ${id} order by c.changed_at desc, c.id desc limit 100`
-      return rows.map((r) => ({ ...r, costCents: prices ? r.costCents : null }))
+      if (prices) return rows
+      // Without price.view, a change of only the EK is not shown at all (not even when and by whom).
+      return rows
+        .filter((r, i) => i === rows.length - 1 || r.priceCents !== rows[i + 1]?.priceCents)
+        .map((r) => ({ ...r, costCents: null }))
     })
   })
 

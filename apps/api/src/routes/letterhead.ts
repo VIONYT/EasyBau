@@ -269,7 +269,8 @@ export function registerLetterheadRoutes(app: FastifyInstance, services: Service
                or exists (select 1 from measurement_sheet m join project p on p.id = m.project_id
                           where a.id in (m.contractor_signature_asset_id, m.client_signature_asset_id)
                             and ${projectVisibility(tx, auth)})
-               or exists (select 1 from delivery_receipt s join document d on d.id = s.document_id
+               or ${auth.permissions.has('document.read')} and exists (
+                          select 1 from delivery_receipt s join document d on d.id = s.document_id
                           join project p on p.id = d.project_id
                           where s.signature_asset_id = a.id and ${projectVisibility(tx, auth)}))`
       return row

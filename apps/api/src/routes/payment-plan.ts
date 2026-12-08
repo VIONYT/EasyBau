@@ -89,6 +89,14 @@ export function registerPaymentPlanRoutes(app: FastifyInstance, services: Servic
             409,
             `Die Rate „${rate.label}“ ist bereits in einer Rechnung und bleibt.`,
           )
+        // A cancelled invoice still points to the rate (its positions stay): keep the rate then.
+        const [used] =
+          await tx`select 1 from document_item where payment_plan_rate_id = ${rate.id} limit 1`
+        if (used)
+          throw new HttpError(
+            409,
+            `Die Rate „${rate.label}“ steht in einer stornierten Rechnung und bleibt.`,
+          )
         await tx`delete from payment_plan_rate where id = ${rate.id}`
       }
       for (const [sort, rate] of rates.entries()) {

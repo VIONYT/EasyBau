@@ -92,10 +92,12 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const route = (event.notification.data as { route?: string } | null)?.route ?? '/'
   // Only paths of this app (never a foreign address from a payload).
-  const url = new URL(
+  const target = new URL(
     route.startsWith('/') && !route.startsWith('//') ? route : '/',
     self.location.origin,
   )
+  // `/\\host` resolves to another origin; such a link opens the start page.
+  const url = target.origin === self.location.origin ? target : new URL('/', self.location.origin)
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

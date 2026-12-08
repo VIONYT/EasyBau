@@ -178,6 +178,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Zahlungsplan (integration)', () => {
       `Die Rate „${first?.label}“ ist bereits mit Rechnung ${done.json().number} abgerechnet. Bitte die Position entfernen.`,
     )
     expect((await admin.delete(`/api/v1/documents/${other.id}`)).statusCode).toBe(204)
+
+    // Cancelled: the rate is open again, but the cancelled invoice keeps pointing to it.
+    const cancel = await admin.post(`/api/v1/documents/${billed.id}/cancel`, { reason: 'Falsch' })
+    expect(cancel.statusCode, cancel.body).toBe(201)
+    const removed = await admin.put(`/api/v1/documents/${order.id}/payment-plan`, {
+      rates: [{ id: second?.id, label: second?.label, amountCents: 50_000 }],
+    })
+    expect(removed.statusCode, removed.body).toBe(409)
   })
 
   it('deletes a draft order together with its plan', async () => {
@@ -189,6 +197,26 @@ describe.skipIf(!process.env.DATABASE_URL)('Zahlungsplan (integration)', () => {
     })
     expect(saved.statusCode, saved.body).toBe(200)
     expect((await admin.delete(`/api/v1/documents/${draft.id}`)).statusCode).toBe(204)
+  })
+
+  it('binds a rate to positions of the same project only (database)', async () => {
+    const [rate] = (await plan()).rates
+    const elsewhere = (await admin.post('/api/v1/projects', { name: 'Anderes' })).json()
+    const invoice = (
+      await admin.post(`/api/v1/projects/${elsewhere.id}/documents`, {
+        type: 'invoice',
+        invoiceKind: 'standard',
+      })
+    ).json() as DocumentDetail
+    const item = await admin.post(`/api/v1/documents/${invoice.id}/items`, {
+      positionType: 'text',
+      shortText: 'Hinweis',
+    })
+    expect(item.statusCode, item.body).toBe(201)
+    await expect(
+      h.adminSql`update document_item set payment_plan_rate_id = ${rate?.id as string}
+                 where document_id = ${invoice.id}`,
+    ).rejects.toThrow(/another project/)
   })
 
   it('keeps other companies out (RLS)', async () => {

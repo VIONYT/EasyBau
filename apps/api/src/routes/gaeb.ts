@@ -9,6 +9,7 @@ import {
   toGaebX84,
 } from '@easybau/einvoice'
 import { type GaebDeviation, type GaebImportResult, gaebImportRequest } from '@easybau/schemas'
+import { detectFileType, sanitizeFilename } from '@easybau/storage'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import {
@@ -35,6 +36,8 @@ const documentParam = z.object({ id: z.uuid('Ungültige ID.') })
 const PRICED = ['item', 'lump_sum', 'optional', 'alternative']
 const COUNTED = ['item', 'lump_sum']
 const FOLDER = 'GAEB'
+// Far above real LVs; protects the request from a crafted file with countless positions.
+const MAX_NODES = 20_000
 
 type AwardItem = Extract<GaebNode, { kind: 'item' }>
 const itemsOf = (nodes: GaebNode[]): AwardItem[] =>
@@ -226,14 +229,30 @@ export function registerGaebRoutes(app: FastifyInstance, services: Services) {
           throw new HttpError(400, error.message, { xml: error.message })
         throw error
       }
-      const keepOriginal = (tx: Tx) =>
-        storeGeneratedFile(tx, services, auth, id, {
-          folderName: FOLDER,
-          filename: input.filename ?? `GAEB.x${lv.phase}`,
-          data: input.original
-            ? Buffer.from(input.original, 'base64')
-            : Buffer.from(input.xml, 'utf8'),
+      const { titles, items, texts } = count(lv.nodes)
+      if (titles + items + texts > MAX_NODES)
+        throw new HttpError(
+          400,
+          `Höchstens ${MAX_NODES} Positionen und Titel je Leistungsverzeichnis.`,
+        )
+      // The original goes to the Ablage: same size and type rules as an upload.
+      const original = {
+        filename: sanitizeFilename(input.filename ?? `GAEB.x${lv.phase}`),
+        data: input.original
+          ? Buffer.from(input.original, 'base64')
+          : Buffer.from(input.xml, 'utf8'),
+      }
+      if (original.data.length > services.config.UPLOAD_MAX_MB * 1024 * 1024)
+        throw new HttpError(
+          413,
+          `Die Datei ist zu groß (höchstens ${services.config.UPLOAD_MAX_MB} MB).`,
+        )
+      if (!detectFileType(original.filename, original.data.subarray(0, 4096)))
+        throw new HttpError(400, 'Der Dateityp wird nicht unterstützt.', {
+          filename: 'Bitte die GAEB-Datei (.x83, .x86) wählen.',
         })
+      const keepOriginal = (tx: Tx) =>
+        storeGeneratedFile(tx, services, auth, id, { folderName: FOLDER, ...original })
       const result = await inTenant(services, auth, async (tx): Promise<GaebImportResult> => {
         const project = await requireVisibleProject(tx, auth, id)
         if (project.archived) {
