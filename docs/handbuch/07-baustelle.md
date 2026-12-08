@@ -6,7 +6,7 @@ Alles in diesem Kapitel funktioniert auf dem Handy – und das Wichtigste auch o
 
 Im Projekt **Bautagebuch › Neuer Tagesbericht** (oder von der Übersicht **Bericht erfassen**):
 
-- **Wetter** (Zustand, Temperatur), **Personal** mit Stunden je Person, **ausgeführte Leistungen**, **Material**, **Geräte**,
+- **Wetter** (Zustand, Temperatur), **Personal** mit Stunden je Person (vorbelegt mit den unter **Zeiten** erfassten Stunden des Tages, sonst mit dem Projektteam und der Arbeitszeit der Firma), **ausgeführte Leistungen**, **Material**, **Geräte**,
 - **Vorkommnisse** (Behinderungen, Bedenken, Besuche) – daraus lassen sich direkt Folgedokumente anlegen, z. B. eine Behinderungsanzeige oder ein Nachtrag,
 - **Fotos** direkt mit der Kamera, mit Bildunterschrift.
 
@@ -77,4 +77,5 @@ Unter **Zeiten** tragen Sie Arbeitszeiten nach: Tag, Projekt, von–bis und Paus
 - **Lohnabrechnung:** **CSV für die Lohnabrechnung** exportiert die Zeiten der Woche (Gegenbuchungen mit negativen Stunden).
 - **Projektkennzahlen** zeigen die **Ist-Stunden** neben den Soll-Stunden aus der Kalkulation.
 
-Zeiten werden nur mit Verbindung gespeichert; ohne Netz bitte später nachtragen.
+- **Plantafel:** Ist man für den Tag eingeplant, ist das Projekt des Einsatzes schon ausgewählt.
+- **Ohne Netz:** Zeiten lassen sich auch offline speichern; sie stehen sofort in der Liste (als „offen“) und werden übertragen, sobald wieder eine Verbindung besteht.

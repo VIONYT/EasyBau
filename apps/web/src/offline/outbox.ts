@@ -29,6 +29,10 @@ const CACHEABLE = [
   /^\/api\/v1\/projects\/[0-9a-f-]{36}\/(measurement-sheets|measurable-items|reports|folders)(\?.*)?$/,
   /^\/api\/v1\/measurement-sheets\/[0-9a-f-]{36}$/,
   /^\/api\/v1\/reports\/[0-9a-f-]{36}$/,
+  // Zeiterfassung offline (hours, no amounts) with the team and the Plantafel of the day.
+  /^\/api\/v1\/time-entries\?.*$/,
+  /^\/api\/v1\/team$/,
+  /^\/api\/v1\/assignments\?.*$/,
 ]
 
 export const isCacheable = (path: string) => CACHEABLE.some((pattern) => pattern.test(path))

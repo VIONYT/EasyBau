@@ -136,6 +136,25 @@ describe.skipIf(!process.env.DATABASE_URL)('Bautagebuch / reports (integration)'
     expect(report.data.incidents).toEqual({ text: '' })
   })
 
+  it('takes the staff from the recorded times of the day', async () => {
+    const time = await admin.post('/api/v1/time-entries', {
+      userIds: [workerId],
+      projectId,
+      workDate: '2026-11-10',
+      start: '07:00',
+      end: '10:30',
+      breakMinutes: 0,
+    })
+    expect(time.statusCode, time.body).toBe(201)
+    const tuesday = (
+      await admin.post(`/api/v1/projects/${projectId}/reports`, { reportDate: '2026-11-10' })
+    ).json()
+    expect(tuesday.data.staff.rows).toEqual([
+      { name: 'Paul Polier', userId: workerId, hours: '3.5', activity: null },
+    ])
+    expect((await admin.delete(`/api/v1/reports/${tuesday.id}`)).statusCode).toBe(204)
+  })
+
   it('allows only one open daily report per project and day', async () => {
     const again = await admin.post(`/api/v1/projects/${projectId}/reports`, {
       reportDate: '2026-11-09',

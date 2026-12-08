@@ -12,7 +12,7 @@ const de = {
   'common.empty': 'Noch keine Einträge.',
   'off.title': 'Verbindung und Übertragung',
   'off.offline':
-    'Offline – Sie arbeiten mit den auf diesem Gerät gespeicherten Daten. Aufmaß, Bautagebuch und Fotos werden übertragen, sobald wieder eine Verbindung besteht.',
+    'Offline – Sie arbeiten mit den auf diesem Gerät gespeicherten Daten. Aufmaß, Bautagebuch, Fotos und Zeiten werden übertragen, sobald wieder eine Verbindung besteht.',
   'off.needsLogin': 'Bitte neu anmelden, damit die wartenden Änderungen übertragen werden können.',
   'off.syncing': 'Änderungen werden übertragen …',
   'off.pending': '{n} Änderung(en) warten auf Übertragung.',
@@ -1139,7 +1139,8 @@ const de = {
   'd.staff.hours': 'Stunden',
   'd.staff.activity': 'Tätigkeit',
   'd.staff.total': 'Stunden gesamt',
-  'd.staff.prefilled': 'Vorbelegt mit dem Projektteam und den Arbeitszeiten der Firma.',
+  'd.staff.prefilled':
+    'Vorbelegt mit den erfassten Zeiten des Tages, ohne Zeiten mit dem Projektteam und den Arbeitszeiten der Firma.',
   'd.row.description': 'Bezeichnung',
   'd.row.quantity': 'Menge',
   'd.row.unit': 'Einheit',

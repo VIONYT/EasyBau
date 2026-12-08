@@ -1,4 +1,5 @@
 import type {
+  AssignmentDto,
   Me,
   Page,
   ProjectSummary,
@@ -8,7 +9,7 @@ import type {
 } from '@easybau/schemas'
 import { Button, Notice } from '@easybau/ui'
 import { useCallback, useEffect, useId, useState } from 'react'
-import { type ApiError, api, downloadFile } from '../api'
+import { type ApiError, api, downloadFile, mutate } from '../api'
 import { Field, FormError, optional, SelectField, useForm, value } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import { addDays, mondayOf, weekdayOf } from '../schedule'
@@ -77,6 +78,7 @@ export function TimeScreen({ me }: { me: Me }) {
         me={me}
         projects={projects}
         team={forOthers ? team : []}
+        listPath={`/api/v1/time-entries?${query}`}
         onSaved={(entries) => {
           const date = entries[0]?.workDate
           if (date && (date < week || date > sunday)) setWeek(mondayOf(date))
@@ -285,33 +287,110 @@ function TimeForm({
   me,
   projects,
   team,
+  listPath,
   onSaved,
 }: {
   me: Me
   projects: ProjectSummary[]
   team: TeamMember[]
+  /** Cached week list that shows an entry saved offline right away. */
+  listPath: string
   onSaved: (entries: TimeEntryDto[]) => void
 }) {
   const id = useId()
   const [people, setPeople] = useState<Set<string>>(() => new Set([me.user.id]))
-  const form = useForm(
-    (data) =>
-      api<TimeEntryDto[]>('POST', '/api/v1/time-entries', {
-        id: people.size === 1 ? crypto.randomUUID() : undefined,
-        userIds: team.length ? [...people] : undefined,
-        projectId: value(data, 'projectId'),
-        workDate: value(data, 'workDate'),
-        start: value(data, 'start'),
-        end: value(data, 'end'),
-        breakMinutes: Number(value(data, 'breakMinutes') || 0),
-        note: optional(data, 'note'),
+  const [workDate, setWorkDate] = useState(today)
+  const [projectId, setProjectId] = useState('')
+  // Plantafel: the own Einsatz of the day suggests the project.
+  useEffect(() => {
+    api<AssignmentDto[]>('GET', `/api/v1/assignments?from=${workDate}&to=${workDate}`)
+      .then((list) => {
+        const own = list.find((a) => a.user.id === me.user.id)
+        if (own) setProjectId(own.project.id)
+      })
+      .catch(() => undefined)
+  }, [workDate, me.user.id])
+  const form = useForm(async (data) => {
+    const body = {
+      id: crypto.randomUUID(),
+      userIds: team.length ? [...people] : undefined,
+      projectId: value(data, 'projectId'),
+      workDate: value(data, 'workDate'),
+      start: value(data, 'start'),
+      end: value(data, 'end'),
+      breakMinutes: Number(value(data, 'breakMinutes') || 0),
+      note: optional(data, 'note') ?? null,
+    }
+    const project = projects.find((p) => p.id === body.projectId)
+    const names = new Map([
+      [me.user.id, me.user.displayName],
+      ...team.map((p) => [p.id, p.displayName] as const),
+    ])
+    const [h1 = 0, m1 = 0] = body.start.split(':').map(Number)
+    const [h2 = 0, m2 = 0] = body.end.split(':').map(Number)
+    // Offline: shown at once from the outbox, sent when the network is back (ADR 0010).
+    const optimistic: TimeEntryDto[] = [...(team.length ? people : [me.user.id])].map(
+      (userId, n) => ({
+        id: n === 0 ? body.id : crypto.randomUUID(),
+        user: { id: userId, displayName: names.get(userId) ?? '' },
+        project: { id: body.projectId, number: project?.number ?? null, name: project?.name ?? '' },
+        workDate: body.workDate,
+        start: body.start,
+        end: body.end,
+        breakMinutes: body.breakMinutes,
+        minutes: h2 * 60 + m2 - (h1 * 60 + m1) - body.breakMinutes,
+        note: body.note,
+        approvedAt: null,
+        reversesEntryId: null,
+        reversed: false,
+        canDelete: false,
       }),
-    onSaved,
-  )
+    )
+    const { data: entries } = await mutate<TimeEntryDto[]>({
+      method: 'POST',
+      path: '/api/v1/time-entries',
+      json: { ...body, id: people.size === 1 || !team.length ? body.id : undefined },
+      resource: `/api/v1/time-entries/${body.id}`,
+      label: `${t('time.title')} ${body.workDate}`,
+      optimistic: () => optimistic,
+      alsoUpdate: [
+        {
+          resource: listPath,
+          apply: (current) => {
+            const list = current as TimeEntryList
+            const days = [...list.days]
+            for (const e of optimistic) {
+              const i = days.findIndex((d) => d.userId === e.user.id && d.workDate === e.workDate)
+              const day = days[i]
+              if (day) days[i] = { ...day, workedMinutes: day.workedMinutes + e.minutes }
+              else
+                days.push({
+                  userId: e.user.id,
+                  workDate: e.workDate,
+                  workedMinutes: e.minutes,
+                  breakMinutes: e.breakMinutes,
+                  hints: [],
+                })
+            }
+            return { ...list, items: [...list.items, ...optimistic], days }
+          },
+        },
+      ],
+    })
+    return entries
+  }, onSaved)
   return (
     <details className="panel" open>
       <summary>{t('time.add')}</summary>
-      <form className="stack" onSubmit={form.onSubmit} noValidate>
+      <form
+        className="stack"
+        onSubmit={form.onSubmit}
+        onChange={(e) => {
+          const target = e.target as unknown as HTMLInputElement
+          if (target.name === 'workDate' && target.value) setWorkDate(target.value)
+        }}
+        noValidate
+      >
         <div className="row">
           <Field
             label={t('time.date')}
@@ -324,6 +403,8 @@ function TimeForm({
           <SelectField
             label={t('time.project')}
             name="projectId"
+            value={projectId}
+            onChange={setProjectId}
             options={[
               { value: '', label: t('time.chooseProject') },
               ...projects.map((p) => ({

@@ -282,6 +282,19 @@ async function initialData(
       case 'staff': {
         let rows: StaffValue['rows'] = []
         if (section.transferTimes) {
+          // Recorded times of the day (Zeiterfassung) first; a reversal cancels its original.
+          rows = await tx<StaffValue['rows']>`
+            select u.display_name as name, u.id as "userId",
+                   trim_scale(round(sum(case when t.reverses_entry_id is null then t.minutes
+                                             else -t.minutes end) / 60.0, 2))::text as hours,
+                   null as activity
+            from time_entry t join app_user u on u.id = t.user_id
+            where t.project_id = ${projectId} and t.work_date = ${date}::date
+            group by u.id, u.display_name
+            having sum(case when t.reverses_entry_id is null then t.minutes else -t.minutes end) > 0
+            order by u.display_name`
+        }
+        if (section.transferTimes && !rows.length) {
           rows = await tx<StaffValue['rows']>`
             select u.display_name as name, u.id as "userId", coalesce((
               select trim_scale(round((extract(epoch from (w.end_time - w.start_time)) / 3600
