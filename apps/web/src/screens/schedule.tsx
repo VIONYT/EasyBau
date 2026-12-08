@@ -506,7 +506,8 @@ type BarItem = {
 
 /** The reason only for the office and the person themselves (kind is null otherwise). */
 const absenceText = (a: AbsenceDto) =>
-  a.kind ? t(`schedule.absence.${a.kind}` as TextKey) : t('schedule.absence.away')
+  (a.kind ? t(`schedule.absence.${a.kind}` as TextKey) : t('schedule.absence.away')) +
+  (a.halfDay ? ` (${t('schedule.absence.half')})` : '')
 
 /** Rows per person (everyone in the team, also without Einsätze, so they can be planned). */
 function peopleRows(
@@ -677,6 +678,7 @@ function AssignmentForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => 
         projectId: value(data, 'projectId'),
         startDate: value(data, 'startDate'),
         endDate: value(data, 'endDate'),
+        halfDay: data.get('halfDay') === 'on',
         note: optional(data, 'note'),
       }),
     onSaved,
@@ -746,6 +748,7 @@ function AbsenceForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => voi
         kind: value(data, 'kind'),
         startDate: value(data, 'startDate'),
         endDate: value(data, 'endDate'),
+        halfDay: data.get('halfDay') === 'on',
         note: optional(data, 'note'),
       }),
     onSaved,
@@ -792,6 +795,11 @@ function AbsenceForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => voi
             error={form.fieldErrors.endDate}
           />
         </div>
+        <label className="check">
+          <input type="checkbox" name="halfDay" />
+          {t('schedule.absence.halfDay')}
+        </label>
+        <FormError>{form.fieldErrors.halfDay}</FormError>
         <Field label={t('time.note')} name="note" error={form.fieldErrors.note} />
         <FormError>{form.error}</FormError>
         <Button type="submit" width="natural" disabled={form.busy}>

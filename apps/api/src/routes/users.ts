@@ -164,6 +164,7 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
       // Abwesenheiten are planning data about the person: they leave with the membership.
       await tx`delete from absence where user_id = ${userId}`
       await tx`delete from push_subscription where user_id = ${userId}`
+      await tx`delete from vacation_account where user_id = ${userId}`
       const deleted = await tx`delete from membership where user_id = ${userId}`.catch(
         lastAdminError,
       )

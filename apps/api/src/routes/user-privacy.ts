@@ -66,6 +66,10 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
            to_char(a.start_date, 'YYYY-MM-DD') as "Von", to_char(a.end_date, 'YYYY-MM-DD') as "Bis",
            a.note as "Notiz"
     from absence a where a.user_id = ${userId} order by a.start_date`
+  const vacation = await tx`
+    select year as "Jahr", entitlement_days::float8 as "Anspruch (Tage)",
+           carried_over_days::float8 as "Rest Vorjahr (Tage)"
+    from vacation_account where user_id = ${userId} order by year`
   const pushDevices = await tx`
     select split_part(endpoint, '/', 3) as "Push-Dienst",
            to_char(created_at at time zone 'Europe/Berlin', ${tx.unsafe(TS)}) as "Eingeschaltet"
@@ -91,6 +95,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     Arbeitszeiten: times,
     'Einsätze (Plantafel)': assignments,
     Abwesenheiten: absences,
+    Urlaubskonten: vacation,
     'Push-Benachrichtigungen (Geräte)': pushDevices,
     'Daten in dieser Firma': counts,
   }

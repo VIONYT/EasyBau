@@ -1,4 +1,5 @@
 import type { Tx } from '@easybau/db'
+import { vacationDays } from '@easybau/domain'
 import {
   type AbsenceDto,
   type AssignmentDto,
@@ -7,6 +8,9 @@ import {
   assignmentPatch,
   assignmentQuery,
   assignmentRequest,
+  type VacationAccountDto,
+  vacationAccountRequest,
+  vacationQuery,
 } from '@easybau/schemas'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
@@ -20,7 +24,9 @@ import {
   type Services,
 } from '../context.js'
 import { HttpError, notFound, parse } from '../http.js'
+import { holidayDates } from './document-settings.js'
 import { notify } from './notifications.js'
+import { todayIn } from './receivable-state.js'
 
 /**
  * Plantafel Stufe 2 (Entscheidung Nutzer): Einsätze = person + project + period of days, planned by
@@ -60,11 +66,17 @@ async function notifyPlanned(tx: Tx, auth: AuthContext, a: AssignmentDto) {
   })
 }
 
+const vacationParam = z.object({
+  userId: z.uuid('Ungültige ID.'),
+  year: z.coerce.number().int().min(2000).max(2100),
+})
+
 const absenceColumns = (tx: Tx, auth: AuthContext) => tx`
   a.id, json_build_object('id', u.id, 'displayName', u.display_name) as "user",
   case when ${auth.permissions.has('project.write')} or a.user_id = ${auth.userId}
        then a.kind end as kind,
   to_char(a.start_date, 'YYYY-MM-DD') as "startDate", to_char(a.end_date, 'YYYY-MM-DD') as "endDate",
+  a.half_day as "halfDay",
   case when ${auth.permissions.has('project.write')} or a.user_id = ${auth.userId}
        then a.note end as note`
 const oneAbsence = async (tx: Tx, auth: AuthContext, id: string) =>
@@ -182,9 +194,10 @@ export function registerScheduleRoutes(app: FastifyInstance, services: Services)
       if (!member)
         throw new HttpError(400, 'Diese Person gehört nicht zur Firma.', { userId: 'Unbekannt' })
       const [row] = await tx<{ id: string }[]>`
-        insert into absence (id, tenant_id, user_id, kind, start_date, end_date, note, created_by)
+        insert into absence (id, tenant_id, user_id, kind, start_date, end_date, half_day, note, created_by)
         values (coalesce(${input.id ?? null}::uuid, uuid_v7()), current_tenant_id(), ${input.userId},
-                ${input.kind}, ${input.startDate}, ${input.endDate}, ${input.note ?? null}, ${auth.userId})
+                ${input.kind}, ${input.startDate}, ${input.endDate}, ${input.halfDay}, ${input.note ?? null},
+                ${auth.userId})
         returning id`
       return { status: 201, item: await oneAbsence(tx, auth, row?.id as string) }
     })
@@ -197,10 +210,84 @@ export function registerScheduleRoutes(app: FastifyInstance, services: Services)
     const input = parse(absencePatch, request.body)
     return inTenant(services, auth, async (tx) => {
       const updated = await tx`
-        update absence set start_date = ${input.startDate}, end_date = ${input.endDate} where id = ${id}`
+        update absence set start_date = ${input.startDate}, end_date = ${input.endDate},
+                           half_day = half_day and ${input.startDate === input.endDate}
+        where id = ${id}`
       if (!updated.count) throw notFound('Die Abwesenheit')
       return oneAbsence(tx, auth, id) as Promise<AbsenceDto>
     })
+  })
+
+  // Urlaubskonten: the office sees everyone, everyone else only their own account.
+  app.get('/api/v1/vacation', async (request): Promise<VacationAccountDto[]> => {
+    const auth = requireAuth(request)
+    const { year } = parse(vacationQuery, request.query)
+    const all = auth.permissions.has('project.write')
+    return inTenant(services, auth, async (tx) => {
+      const people = await tx<
+        { id: string; displayName: string; entitlement: string | null; carried: string | null }[]
+      >`
+        select u.id, u.display_name as "displayName", v.entitlement_days as entitlement,
+               v.carried_over_days as carried
+        from membership m join app_user u on u.id = m.user_id
+        left join vacation_account v on v.user_id = u.id and v.year = ${year}
+        join role r on r.id = m.role_id
+        where u.is_active and r.key <> 'auditor' and (${all} or u.id = ${auth.userId})
+        order by lower(u.display_name)`
+      const periods = await tx<
+        { userId: string; startDate: string; endDate: string; halfDay: boolean }[]
+      >`
+        select user_id as "userId", to_char(start_date, 'YYYY-MM-DD') as "startDate",
+               to_char(end_date, 'YYYY-MM-DD') as "endDate", half_day as "halfDay"
+        from absence where kind = 'vacation'
+          and start_date <= make_date(${year}, 12, 31) and end_date >= make_date(${year}, 1, 1)`
+      const weekdays = await tx<{ weekday: number }[]>`
+        select weekday from working_hours where start_time is not null`
+      const working = new Set(weekdays.map((w) => w.weekday))
+      const holidays = await holidayDates(tx, [year])
+      const today = todayIn(services.now())
+      const until = (p: (typeof periods)[number]) => ({
+        ...p,
+        endDate: p.endDate < today ? p.endDate : today,
+      })
+      return people.map((person) => {
+        const own = periods.filter((p) => p.userId === person.id)
+        const total = vacationDays(own, year, working, holidays)
+        const taken = vacationDays(
+          own.filter((p) => p.startDate <= today).map(until),
+          year,
+          working,
+          holidays,
+        )
+        const entitlement = person.entitlement === null ? null : Number(person.entitlement)
+        const carried = Number(person.carried ?? 0)
+        return {
+          user: { id: person.id, displayName: person.displayName },
+          year,
+          entitlementDays: entitlement,
+          carriedOverDays: carried,
+          takenDays: taken,
+          plannedDays: total - taken,
+          remainingDays: entitlement === null ? null : entitlement + carried - total,
+        }
+      })
+    })
+  })
+
+  app.put('/api/v1/vacation/:userId/:year', async (request, reply) => {
+    const auth = requirePermission(request, 'project.write')
+    const { userId, year } = parse(vacationParam, request.params)
+    const input = parse(vacationAccountRequest, request.body)
+    await inTenant(services, auth, async (tx) => {
+      const [member] = await tx`select 1 from membership where user_id = ${userId}`
+      if (!member) throw notFound('Die Person')
+      await tx`
+        insert into vacation_account (tenant_id, user_id, year, entitlement_days, carried_over_days)
+        values (current_tenant_id(), ${userId}, ${year}, ${input.entitlementDays}, ${input.carriedOverDays})
+        on conflict (tenant_id, user_id, year) do update
+          set entitlement_days = excluded.entitlement_days, carried_over_days = excluded.carried_over_days`
+    })
+    return reply.code(204).send()
   })
 
   app.delete('/api/v1/absences/:id', async (request, reply) => {

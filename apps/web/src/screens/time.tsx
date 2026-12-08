@@ -14,6 +14,7 @@ import { type ApiError, api, downloadFile, mutate } from '../api'
 import { Field, FormError, optional, SelectField, useForm, value } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
 import { addDays, mondayOf, weekdayOf } from '../schedule'
+import { VacationPanel } from './vacation'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const hours = (minutes: number) =>
@@ -213,6 +214,7 @@ export function TimeScreen({ me }: { me: Me }) {
           </section>
         )
       })}
+      <VacationPanel me={me} />
     </section>
   )
 }

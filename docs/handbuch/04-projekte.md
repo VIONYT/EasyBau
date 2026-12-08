@@ -78,3 +78,9 @@ Ein **Einsatz** legt fest, wer von wann bis wann auf welchem Projekt arbeitet. I
 Urlaub, Krankheit, Berufsschule oder Sonstiges trägt das Büro (Recht, Projekte zu bearbeiten) in der Ansicht **Mitarbeitende** über **Abwesenheit eintragen** ein (Person, Art, Von, Bis, Notiz). Abwesenheiten erscheinen als graue Balken in der Zeile der Person und lassen sich wie Einsätze verschieben, verlängern und entfernen. Ein Einsatz an einem Tag, an dem die Person abwesend ist, wird gestrichelt markiert – er bleibt aber erlaubt.
 
 Alle sehen, dass jemand **abwesend** ist; den Grund und die Notiz sehen nur das Büro und die Person selbst. Abwesenheiten stehen in der Datenschutzauskunft der Person.
+
+Für einen einzelnen Tag lässt sich **Halber Tag** ankreuzen (z. B. halber Urlaubstag); wird die Abwesenheit danach auf mehrere Tage verlängert, gilt sie wieder als ganze Tage. Wer an einem Tag mit Abwesenheit Zeiten erfasst, darf das – die Zeiterfassung zeigt dazu einen Hinweis.
+
+### Urlaubskonten
+
+Unter **Zeiten › Urlaub** trägt das Büro je Person und Jahr den **Anspruch** und den **Rest Vorjahr** ein (ganze oder halbe Tage; den Rest rechnet EasyBau nicht selbst ins neue Jahr). Genommen und geplant zählen die Abwesenheiten der Art Urlaub: Arbeitstage laut **Einstellungen › Arbeitszeiten**, ohne Feiertage, ein halber Tag zählt 0,5. **Verbleibend** = Anspruch + Rest Vorjahr − genommen − geplant. Jede Person sieht ihr eigenes Konto, das Büro alle.

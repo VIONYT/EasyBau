@@ -92,15 +92,27 @@ async function listEntries(
     const key = `${r.user.id}|${r.workDate}`
     groups.set(key, [...(groups.get(key) ?? []), r])
   }
+  // Entered for a day the person is away (Urlaub, krank …): allowed, only a hint (Entscheidung Nutzer).
+  const away = await tx<{ userId: string; day: string }[]>`
+    select a.user_id as "userId", to_char(d, 'YYYY-MM-DD') as day
+    from absence a, generate_series(greatest(a.start_date, ${query.from}::date),
+                                    least(a.end_date, ${query.to}::date), interval '1 day') d
+    where a.start_date <= ${query.to} and a.end_date >= ${query.from}
+      and a.user_id = any(${[...new Set(counted.map((r) => r.user.id))]}::uuid[])`
+  const absent = new Set(away.map((a) => `${a.userId}|${a.day}`))
   return {
     items: rows.map((r) => toDto(auth, r)),
-    days: [...groups.values()].map((entries) => ({
-      userId: entries[0]?.user.id as string,
-      workDate: entries[0]?.workDate as string,
-      ...workingDay(
+    days: [...groups.entries()].map(([key, entries]) => {
+      const day = workingDay(
         entries.map((e) => ({ start: e.start, end: e.end, breakMinutes: e.breakMinutes })),
-      ),
-    })),
+      )
+      return {
+        userId: entries[0]?.user.id as string,
+        workDate: entries[0]?.workDate as string,
+        ...day,
+        hints: absent.has(key) ? [...day.hints, 'absent' as const] : day.hints,
+      }
+    }),
   }
 }
 

@@ -41,7 +41,8 @@ export const timeEntryQuery = z
 
 export const timeApproveRequest = z.object({ ids: z.array(id).min(1).max(500) })
 
-export type WorkingTimeHintKey = 'over_10_hours' | 'break_30' | 'break_45'
+/** ArbZG hints, plus `absent`: the person has an Abwesenheit (Urlaub, krank …) that day. */
+export type WorkingTimeHintKey = 'over_10_hours' | 'break_30' | 'break_45' | 'absent'
 
 /** A position of the contract (AB + beauftragte Nachträge) times can be assigned to. */
 export interface TimePosition {

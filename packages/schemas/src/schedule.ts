@@ -40,6 +40,34 @@ export interface AssignmentDto {
   note: string | null
 }
 
+/** Urlaubskonto of a person for one year (days; halves allowed). */
+export interface VacationAccountDto {
+  user: { id: string; displayName: string }
+  year: number
+  /** null: not entered yet. */
+  entitlementDays: number | null
+  /** Resturlaub from the previous year, entered by hand (may be negative). */
+  carriedOverDays: number
+  /** Vacation days up to today. */
+  takenDays: number
+  /** Vacation days after today (planned). */
+  plannedDays: number
+  /** Entitlement + Resturlaub − taken − planned; null without entitlement. */
+  remainingDays: number | null
+}
+
+export const vacationQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) })
+const halfDays = (min: number) =>
+  z
+    .number()
+    .min(min)
+    .max(100)
+    .refine((v) => Number.isInteger(v * 2), 'Nur ganze oder halbe Tage.')
+export const vacationAccountRequest = z.object({
+  entitlementDays: halfDays(0),
+  carriedOverDays: halfDays(-100).default(0),
+})
+
 export const ABSENCE_KINDS = ['vacation', 'sick', 'school', 'other'] as const
 export type AbsenceKind = (typeof ABSENCE_KINDS)[number]
 
@@ -51,11 +79,17 @@ export const absenceRequest = z
     kind: z.enum(ABSENCE_KINDS, 'Unbekannte Art.'),
     startDate: isoDate,
     endDate: isoDate,
+    /** Only for one day: counts 0.5 in the Urlaubskonto. */
+    halfDay: z.boolean().default(false),
     note: optionalText(200),
   })
   .refine((v) => v.startDate <= v.endDate, {
     path: ['endDate'],
     message: 'Das Ende liegt vor dem Beginn.',
+  })
+  .refine((v) => !v.halfDay || v.startDate === v.endDate, {
+    path: ['halfDay'],
+    message: 'Ein halber Tag geht nur für einen einzelnen Tag.',
   })
 export type AbsenceRequest = z.infer<typeof absenceRequest>
 export const absencePatch = period
@@ -67,5 +101,6 @@ export interface AbsenceDto {
   kind: AbsenceKind | null
   startDate: string
   endDate: string
+  halfDay: boolean
   note: string | null
 }

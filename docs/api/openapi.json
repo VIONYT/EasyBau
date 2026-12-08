@@ -10417,6 +10417,94 @@
           }
         }
       }
+    },
+    "/api/v1/vacation": {
+      "get": {
+        "operationId": "getApiV1Vacation",
+        "tags": [
+          "schedule"
+        ],
+        "description": "Angemeldet",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vacation/{userId}/{year}": {
+      "put": {
+        "operationId": "putApiV1VacationUserIdYear",
+        "tags": [
+          "schedule"
+        ],
+        "description": "Recht: `project.write`",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/vacationAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10478,6 +10566,10 @@
             "type": "string",
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "halfDay": {
+            "default": false,
+            "type": "boolean"
           },
           "note": {
             "anyOf": [
@@ -16012,6 +16104,25 @@
             }
           }
         }
+      },
+      "vacationAccountRequest": {
+        "type": "object",
+        "properties": {
+          "entitlementDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "carriedOverDays": {
+            "default": 0,
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "entitlementDays"
+        ]
       },
       "wageGroupRequest": {
         "type": "object",

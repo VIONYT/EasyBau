@@ -1,5 +1,5 @@
 import { withTenant } from '@easybau/db'
-import type { AssignmentDto } from '@easybau/schemas'
+import type { AssignmentDto, TimeEntryList, VacationAccountDto } from '@easybau/schemas'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, createHarness, type Harness } from './testing/harness.js'
 
@@ -192,12 +192,74 @@ describe.skipIf(!process.env.DATABASE_URL)('Plantafel-Einsätze (integration)', 
     expect((await office.delete(`/api/v1/absences/${absence.json().id}`)).statusCode).toBe(204)
   })
 
+  it('keeps a vacation account with half days and hints at times on absence days', async () => {
+    const account = (body: Record<string, unknown>, client = office) =>
+      client.put(`/api/v1/vacation/${workerId}/2026`, body)
+    expect((await account({ entitlementDays: 30 }, worker)).statusCode).toBe(403)
+    expect((await account({ entitlementDays: 30.25 })).statusCode).toBe(400)
+    expect((await account({ entitlementDays: 30, carriedOverDays: 2.5 })).statusCode).toBe(204)
+    const away = (startDate: string, endDate: string, halfDay = false) =>
+      office.post('/api/v1/absences', {
+        userId: workerId,
+        kind: 'vacation',
+        startDate,
+        endDate,
+        halfDay,
+      })
+    expect((await away('2026-12-23', '2026-12-24', true)).statusCode).toBe(400)
+    expect((await away('2026-12-01', '2026-12-04')).statusCode).toBe(201) // Di–Fr: 4
+    const half = await away('2026-12-07', '2026-12-07', true) // Mo: 0,5
+    expect(half.json()).toMatchObject({ halfDay: true })
+    expect((await away('2026-12-12', '2026-12-18')).statusCode).toBe(201) // Sa–Fr: 5 Arbeitstage
+
+    const own = (await worker.get('/api/v1/vacation?year=2026')).json() as VacationAccountDto[]
+    expect(own).toEqual([
+      {
+        user: { id: workerId, displayName: 'Monteur' },
+        year: 2026,
+        entitlementDays: 30,
+        carriedOverDays: 2.5,
+        takenDays: 4.5,
+        plannedDays: 5,
+        remainingDays: 23,
+      },
+    ])
+    const all = (await office.get('/api/v1/vacation?year=2026')).json() as VacationAccountDto[]
+    expect(all.find((a) => a.user.displayName === 'Büro')).toMatchObject({
+      entitlementDays: null,
+      remainingDays: null,
+    })
+    // Moving a half day onto two days makes it a whole absence again.
+    const moved = await office.patch(`/api/v1/absences/${half.json().id}`, {
+      startDate: '2026-12-07',
+      endDate: '2026-12-08',
+    })
+    expect(moved.json()).toMatchObject({ halfDay: false })
+
+    const time = await worker.post('/api/v1/time-entries', {
+      projectId: siteA,
+      workDate: '2026-12-07',
+      start: '07:00',
+      end: '11:00',
+    })
+    expect(time.statusCode, time.body).toBe(201)
+    const list = (
+      await worker.get('/api/v1/time-entries?from=2026-12-07&to=2026-12-13')
+    ).json() as TimeEntryList
+    expect(list.days[0]?.hints).toEqual(['absent'])
+    const report = JSON.parse((await worker.get('/api/v1/auth/privacy-report')).body)
+    expect(report.Urlaubskonten).toEqual([
+      { Jahr: 2026, 'Anspruch (Tage)': 30, 'Rest Vorjahr (Tage)': 2.5 },
+    ])
+  })
+
   it('keeps other companies out (RLS)', async () => {
     const seen = await withTenant(
       h.sql,
       { tenantId: '0195f3c4-0000-7000-8000-00000000bbbb' },
       (tx) => tx<{ n: number }[]>`
-        select (select count(*) from schedule_assignment) + (select count(*) from absence) as n`,
+        select (select count(*) from schedule_assignment) + (select count(*) from absence)
+               + (select count(*) from vacation_account) as n`,
     )
     expect(Number(seen[0]?.n)).toBe(0)
   })
