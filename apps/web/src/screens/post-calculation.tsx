@@ -244,7 +244,6 @@ export function PostCalculationPanel({
   )
 }
 
-/** New costs, or with `cost` change existing ones. */
 export const positionLabel = (p: TimePosition | undefined) =>
   p ? [p.oz, p.shortText].filter(Boolean).join(' ') : ''
 
@@ -273,6 +272,7 @@ export function PositionSelect({
   )
 }
 
+/** New costs, or with `cost` change existing ones. */
 function CostForm({
   projectId,
   positions,

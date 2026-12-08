@@ -208,7 +208,8 @@ export function registerTimeEntryRoutes(app: FastifyInstance, services: Services
           documentItemId: 'Unbekannt',
         })
       const ids: string[] = []
-      for (const userId of userIds) {
+      // Sorted, so two Kolonnen in reverse order cannot deadlock on the locks below.
+      for (const userId of [...userIds].sort()) {
         const name = await checkTarget(tx, auth, userId, input.projectId)
         // Serializes concurrent entries of the same person and day, so the overlap check holds.
         await tx`select pg_advisory_xact_lock(hashtext(${userId} || ${input.workDate}))`

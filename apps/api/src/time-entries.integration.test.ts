@@ -96,6 +96,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Zeiterfassung (integration)', () => 
     expect((await entry(worker, { start: '18:00', end: '17:00' })).statusCode).toBe(400)
   })
 
+  it('accepts only one of two overlapping times saved at the same moment', async () => {
+    const both = await Promise.all([
+      entry(worker, { workDate: '2026-12-21', start: '07:00', end: '12:00' }),
+      entry(worker, { workDate: '2026-12-21', start: '10:00', end: '15:00' }),
+    ])
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409])
+    const saved = both.find((r) => r.statusCode === 201)?.json()[0].id
+    expect((await worker.delete(`/api/v1/time-entries/${saved}`)).statusCode).toBe(204)
+  })
+
   it('lets the team lead record for the Kolonne of an own project only', async () => {
     const both = await entry(lead, {
       workDate: '2026-12-09',
