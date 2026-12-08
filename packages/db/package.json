@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@easybau/config": "workspace:*",
-    "postgres": "4.1.1"
+    "postgres": "4.2.0"
   },
   "files": [
     "dist",
