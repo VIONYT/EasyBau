@@ -87,6 +87,9 @@ export type NotificationKind =
   | 'change_order_decided'
   | 'report_signed'
   | 'daywork_deadline'
+  | 'assignment_planned'
+  | 'incoming_invoice'
+  | 'report_deadline'
 
 export interface NotificationItem {
   id: string

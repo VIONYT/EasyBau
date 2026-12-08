@@ -2735,3 +2735,10 @@ b {
   outline: 2px dashed var(--color-warning);
   outline-offset: -2px;
 }
+
+/* Abwesenheit: muted, so Einsätze stay in front */
+.schedule-bar.absence {
+  background: var(--color-muted);
+  border-left-color: var(--color-muted);
+  font-style: italic;
+}

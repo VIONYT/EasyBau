@@ -39,3 +39,33 @@ export interface AssignmentDto {
   endDate: string
   note: string | null
 }
+
+export const ABSENCE_KINDS = ['vacation', 'sick', 'school', 'other'] as const
+export type AbsenceKind = (typeof ABSENCE_KINDS)[number]
+
+/** Abwesenheit (Urlaub, Krank …), entered by the office. */
+export const absenceRequest = z
+  .object({
+    id: id.optional(),
+    userId: id,
+    kind: z.enum(ABSENCE_KINDS, 'Unbekannte Art.'),
+    startDate: isoDate,
+    endDate: isoDate,
+    note: optionalText(200),
+  })
+  .refine((v) => v.startDate <= v.endDate, {
+    path: ['endDate'],
+    message: 'Das Ende liegt vor dem Beginn.',
+  })
+export type AbsenceRequest = z.infer<typeof absenceRequest>
+export const absencePatch = period
+
+export interface AbsenceDto {
+  id: string
+  user: { id: string; displayName: string }
+  /** null: the reason is only shown to the office and the person (health data). */
+  kind: AbsenceKind | null
+  startDate: string
+  endDate: string
+  note: string | null
+}

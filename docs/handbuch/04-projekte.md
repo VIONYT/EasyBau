@@ -69,3 +69,10 @@ Ein **Einsatz** legt fest, wer von wann bis wann auf welchem Projekt arbeitet. I
 - Ist eine Person an einem Tag mehrfach eingeplant (z. B. vormittags und nachmittags auf zwei Baustellen), ist das erlaubt; die Balken sind gestrichelt umrandet und tragen den Hinweis „am selben Tag mehrfach eingeplant“.
 - **Heute auf der Baustelle** auf der Übersicht zeigt die Projekte, auf denen Sie heute eingeplant sind. Ohne Einsatz für heute erscheinen wie bisher Ihre Projekte, die heute laufen.
 - Einsätze stehen in der Datenschutzauskunft der Person.
+- Wer eingeplant wird, bekommt eine **Benachrichtigung** (auch wenn der Einsatz verschoben wird).
+
+### Abwesenheiten
+
+Urlaub, Krankheit, Berufsschule oder Sonstiges trägt das Büro (Recht, Projekte zu bearbeiten) in der Ansicht **Mitarbeitende** über **Abwesenheit eintragen** ein (Person, Art, Von, Bis, Notiz). Abwesenheiten erscheinen als graue Balken in der Zeile der Person und lassen sich wie Einsätze verschieben, verlängern und entfernen. Ein Einsatz an einem Tag, an dem die Person abwesend ist, wird gestrichelt markiert – er bleibt aber erlaubt.
+
+Alle sehen, dass jemand **abwesend** ist; den Grund und die Notiz sehen nur das Büro und die Person selbst. Abwesenheiten stehen in der Datenschutzauskunft der Person.

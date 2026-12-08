@@ -1,11 +1,13 @@
-import type {
-  AssignmentDto,
-  HolidayList,
-  Me,
-  Page,
-  ProjectDetail,
-  ProjectSummary,
-  TeamMember,
+import {
+  ABSENCE_KINDS,
+  type AbsenceDto,
+  type AssignmentDto,
+  type HolidayList,
+  type Me,
+  type Page,
+  type ProjectDetail,
+  type ProjectSummary,
+  type TeamMember,
 } from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import {
@@ -82,7 +84,9 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [assignments, setAssignments] = useState<AssignmentDto[]>([])
   const [team, setTeam] = useState<TeamMember[]>([])
+  const [absences, setAbsences] = useState<AbsenceDto[]>([])
   const [selected, setSelected] = useState<AssignmentDto | null>(null)
+  const [selectedAbsence, setSelectedAbsence] = useState<AbsenceDto | null>(null)
   const [reload, setReload] = useState(0)
   const [holidays, setHolidays] = useState<Map<string, string>>(new Map())
   const [preview, setPreview] = useState<{ id: string; period: Period } | null>(null)
@@ -104,12 +108,14 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
       loadProjects(from, to),
       loadHolidays(range),
       api<AssignmentDto[]>('GET', `/api/v1/assignments?from=${from}&to=${to}`),
+      api<AbsenceDto[]>('GET', `/api/v1/absences?from=${from}&to=${to}`),
     ])
-      .then(([list, dates, planned]) => {
+      .then(([list, dates, planned, away]) => {
         if (!current) return
         setProjects(list)
         setHolidays(dates)
         setAssignments(planned)
+        setAbsences(away)
       })
       .catch((err: ApiError) => current && setError(err.message))
     return () => {
@@ -172,6 +178,39 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
       setError((err as ApiError).message)
     }
   }
+  const saveAbsence = async (a: AbsenceDto, period: Period) => {
+    setSaving(a.id)
+    setError(null)
+    try {
+      const saved = await api<AbsenceDto>('PATCH', `/api/v1/absences/${a.id}`, period)
+      setAbsences((all) => all.map((x) => (x.id === a.id ? saved : x)))
+    } catch (err) {
+      setError(`${a.user.displayName}: ${(err as ApiError).message}`)
+    } finally {
+      setSaving(null)
+      setPreview(null)
+    }
+  }
+  const removeAbsence = async (a: AbsenceDto) => {
+    setError(null)
+    try {
+      await api('DELETE', `/api/v1/absences/${a.id}`)
+      setAbsences((all) => all.filter((x) => x.id !== a.id))
+      setSelectedAbsence(null)
+    } catch (err) {
+      setError((err as ApiError).message)
+    }
+  }
+  // Einsätze on a day the person is away: only a hint, like a double booking.
+  const away = new Set(
+    assignments
+      .filter((a) =>
+        absences.some(
+          (x) => x.user.id === a.user.id && x.startDate <= a.endDate && a.startDate <= x.endDate,
+        ),
+      )
+      .map((a) => a.id),
+  )
   const twice = doubleBooked(
     assignments.map((a) => ({
       id: a.id,
@@ -195,7 +234,7 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
       }
       return { key: p.id, label, projectId: p.id as string | undefined, items: [item] }
     })
-  const personRows = peopleRows(team, assignments)
+  const personRows = peopleRows(team, assignments, absences)
   const rowCount = grouping === 'projects' ? projectRows.length : personRows.length
 
   const shift = (by: number) => setStart((s) => addDays(s, by * 7))
@@ -266,7 +305,10 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
         {canEdit ? ` ${t(grouping === 'projects' ? 'schedule.hint' : 'schedule.hint.people')}` : ''}
       </p>
       {grouping === 'people' && canEdit ? (
-        <AssignmentForm team={team} onSaved={() => setReload((n) => n + 1)} />
+        <>
+          <AssignmentForm team={team} onSaved={() => setReload((n) => n + 1)} />
+          <AbsenceForm team={team} onSaved={() => setReload((n) => n + 1)} />
+        </>
       ) : null}
       <FormError>{error}</FormError>
       {selected ? (
@@ -277,6 +319,7 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
             {german(selected.startDate)} – {german(selected.endDate)}
             {selected.note ? ` · ${selected.note}` : ''}
             {twice.has(selected.id) ? ` · ${t('schedule.twice')}` : ''}
+            {away.has(selected.id) ? ` · ${t('schedule.away')}` : ''}
           </p>
           <div className="schedule-nav">
             <Button
@@ -300,6 +343,36 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
               </Button>
             ) : null}
             <Button type="button" variant="ghost" width="natural" onClick={() => setSelected(null)}>
+              {t('schedule.close')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {selectedAbsence ? (
+        <section className="panel stack" aria-live="polite">
+          <p>
+            <strong>{selectedAbsence.user.displayName}</strong> · {absenceText(selectedAbsence)} ·{' '}
+            {german(selectedAbsence.startDate)} – {german(selectedAbsence.endDate)}
+            {selectedAbsence.note ? ` · ${selectedAbsence.note}` : ''}
+          </p>
+          <div className="schedule-nav">
+            {canEdit ? (
+              <Button
+                type="button"
+                variant="secondary"
+                width="natural"
+                danger
+                onClick={() => removeAbsence(selectedAbsence)}
+              >
+                {t('schedule.absence.remove')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              width="natural"
+              onClick={() => setSelectedAbsence(null)}
+            >
               {t('schedule.close')}
             </Button>
           </div>
@@ -336,15 +409,20 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
               text: item.text,
               color: item.color,
               original: item.original,
-              warning: twice.has(item.id),
+              warning: twice.has(item.id) || away.has(item.id),
+              absence: 'absence' in item,
               save: (period: Period) =>
                 'assignment' in item
                   ? saveAssignment(item.assignment, period)
-                  : save(item.project, period),
+                  : 'absence' in item
+                    ? saveAbsence(item.absence, period)
+                    : save(item.project, period),
               open: () =>
                 'assignment' in item
                   ? setSelected(item.assignment)
-                  : navigate({ view: 'project', id: item.project.id, section: 'overview' }),
+                  : 'absence' in item
+                    ? setSelectedAbsence(item.absence)
+                    : navigate({ view: 'project', id: item.project.id, section: 'overview' }),
             }))
             // Lanes from the saved periods, so bars do not jump between lanes while dragging.
             const lanes = lanesOf(bars.map((b) => barOf(b.original, days) ?? { from: -1, to: -1 }))
@@ -394,6 +472,7 @@ export function Schedule({ me, navigate }: { me: Me; navigate: Navigate }) {
                       text={b.text}
                       color={b.color}
                       warning={b.warning}
+                      absence={b.absence}
                       original={b.original}
                       period={preview?.id === b.id ? preview.period : b.original}
                       days={days}
@@ -423,10 +502,18 @@ type BarItem = {
   text: string
   color: string | null
   original: Period
-} & ({ project: ProjectSummary } | { assignment: AssignmentDto })
+} & ({ project: ProjectSummary } | { assignment: AssignmentDto } | { absence: AbsenceDto })
+
+/** The reason only for the office and the person themselves (kind is null otherwise). */
+const absenceText = (a: AbsenceDto) =>
+  a.kind ? t(`schedule.absence.${a.kind}` as TextKey) : t('schedule.absence.away')
 
 /** Rows per person (everyone in the team, also without Einsätze, so they can be planned). */
-function peopleRows(team: readonly TeamMember[], assignments: readonly AssignmentDto[]) {
+function peopleRows(
+  team: readonly TeamMember[],
+  assignments: readonly AssignmentDto[],
+  absences: readonly AbsenceDto[],
+) {
   const people = new Map<string, { name: string; items: BarItem[] }>(
     team.map((m) => [m.id, { name: m.displayName, items: [] }]),
   )
@@ -442,6 +529,18 @@ function peopleRows(team: readonly TeamMember[], assignments: readonly Assignmen
     })
     people.set(a.user.id, row)
   }
+  for (const a of absences) {
+    const row = people.get(a.user.id) ?? { name: a.user.displayName, items: [] }
+    row.items.push({
+      id: a.id,
+      name: absenceText(a),
+      text: absenceText(a),
+      color: null,
+      original: { startDate: a.startDate, endDate: a.endDate },
+      absence: a,
+    })
+    people.set(a.user.id, row)
+  }
   return [...people.entries()]
     .sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de'))
     .map(([key, row]) => ({ key, label: row.name, projectId: undefined, items: row.items }))
@@ -452,6 +551,7 @@ function ScheduleBar({
   text,
   color,
   warning,
+  absence,
   original,
   period,
   days,
@@ -467,6 +567,7 @@ function ScheduleBar({
   text: string
   color: string | null
   warning: boolean
+  absence: boolean
   original: Period
   period: Period
   days: readonly ScheduleDay[]
@@ -514,7 +615,7 @@ function ScheduleBar({
   }
 
   const label = `${name}: ${german(period.startDate)} – ${german(period.endDate)}${
-    warning ? `, ${t('schedule.twice')}` : ''
+    warning ? `, ${t('schedule.warning')}` : ''
   }${canEdit ? `. ${t('schedule.keys')}` : ''}`
   return (
     <button
@@ -525,6 +626,7 @@ function ScheduleBar({
         bar.cutEnd ? 'cut-end' : '',
         canEdit ? 'editable' : '',
         warning ? 'twice' : '',
+        absence ? 'absence' : '',
       ].join(' ')}
       style={{
         top: top + 4,
@@ -628,6 +730,72 @@ function AssignmentForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => 
         <FormError>{form.error}</FormError>
         <Button type="submit" width="natural" disabled={form.busy}>
           {t('schedule.planSave')}
+        </Button>
+      </form>
+    </details>
+  )
+}
+
+/** Abwesenheit eintragen (Urlaub, Krank …): only the office (project.write). */
+function AbsenceForm({ team, onSaved }: { team: TeamMember[]; onSaved: () => void }) {
+  const form = useForm(
+    (data) =>
+      api<AbsenceDto>('POST', '/api/v1/absences', {
+        id: crypto.randomUUID(),
+        userId: value(data, 'userId'),
+        kind: value(data, 'kind'),
+        startDate: value(data, 'startDate'),
+        endDate: value(data, 'endDate'),
+        note: optional(data, 'note'),
+      }),
+    onSaved,
+  )
+  return (
+    <details className="panel">
+      <summary>{t('schedule.absence.add')}</summary>
+      <form className="stack" onSubmit={form.onSubmit} noValidate>
+        <div className="row">
+          <SelectField
+            label={t('schedule.person')}
+            name="userId"
+            options={[
+              { value: '', label: t('schedule.choosePerson') },
+              ...team.map((m) => ({ value: m.id, label: m.displayName })),
+            ]}
+            error={form.fieldErrors.userId}
+          />
+          <SelectField
+            label={t('schedule.absence.kind')}
+            name="kind"
+            options={ABSENCE_KINDS.map((k) => ({
+              value: k,
+              label: t(`schedule.absence.${k}` as TextKey),
+            }))}
+            error={form.fieldErrors.kind}
+          />
+        </div>
+        <div className="row">
+          <Field
+            label={t('schedule.from')}
+            name="startDate"
+            type="date"
+            required
+            defaultValue={today()}
+            error={form.fieldErrors.startDate}
+          />
+          <Field
+            label={t('schedule.to')}
+            name="endDate"
+            type="date"
+            required
+            defaultValue={today()}
+            error={form.fieldErrors.endDate}
+          />
+        </div>
+        <Field label={t('time.note')} name="note" error={form.fieldErrors.note} />
+        <FormError>{form.error}</FormError>
+        <Button type="submit" width="natural" disabled={form.busy}>
+          {t('schedule.absence.save')}
         </Button>
       </form>
     </details>
