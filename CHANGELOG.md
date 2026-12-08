@@ -4,6 +4,10 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ## Unveröffentlicht
 
+## 0.3.0 – 2026-12-08
+
+Datenbankstand Migration 0074 (läuft beim Start automatisch). Images: `ghcr.io/vionyt/easybau-app|web|kosit|backup:0.3.0` und `latest`. Update von 0.2.0: `APP_VERSION=0.3.0` (oder `latest`) in der `.env`, dann `docker compose pull && docker compose up -d`. Neue, optionale Variablen (alle standardmäßig aus): `WEATHER_ENABLED`/`WEATHER_URL` (Wetter auf der Übersicht über Bright Sky) und `PUSH_ENABLED` (Push-Benachrichtigungen, braucht `PUBLIC_URL`). Keine neuen Container oder Volumes.
+
 ### Behoben
 - CSV-Import von Kontakten und Stammdaten: Dateien über 1 MB wurden abgelehnt (Fehler 413), obwohl 5 bzw. 10 MB erlaubt sind.
 - Wetter: Bright Sky bekam ein unzulässiges Enddatum, die Übersicht zeigte für heute kein Wetter.
@@ -11,7 +15,7 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 - Zahlungsplan: Eine Rate kann nicht mehr in zwei Rechnungen festgeschrieben werden; Prozent und Betrag einer abgerechneten Rate bleiben fest.
 - Zeiterfassung: Zwei gleichzeitig gespeicherte, sich überschneidende Zeiten derselben Person am selben Tag werden abgewiesen.
 - Urlaubskonto: Überschneidende Abwesenheiten zählen einen Tag nur einmal.
-- **Sicherheit (Audit run-2, Migration 0073):** Push-Abos gehören jetzt zur Sitzung des Geräts: Abmelden, Ablauf der Sitzung, Passwort-Reset oder Zurücksetzen des 2. Faktors durch einen Admin beenden auch Push auf diesem Gerät. Bestehende Push-Abos werden einmal gelöscht; die App meldet Push beim nächsten Öffnen von selbst wieder an.
+- **Sicherheit (Audit run-2, Migration 0073):** Push-Abos gehören jetzt zur Sitzung des Geräts: Abmelden, Ablauf der Sitzung, Passwort-Reset oder Zurücksetzen des 2. Faktors durch einen Admin beenden auch Push auf diesem Gerät.
 - „Heute auf der Baustelle“ zeigt nur noch Projekte, die die Person sehen darf (auch bei alten Einsätzen nach dem Entfernen aus dem Projektteam).
 - Bautagebuch: Die Vorbelegung des Personals aus der Zeiterfassung nimmt nur Zeiten, die die Person sehen darf (Teammitglieder nur die eigenen).
 - GAEB-X86: Der Abgleich großer Aufträge blockiert den Server nicht mehr sekundenlang.

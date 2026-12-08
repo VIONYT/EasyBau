@@ -13,9 +13,14 @@ import { Client, createHarness } from './testing/harness.js'
  * It fills one database through the real API with what a firm has after a few weeks – two firms,
  * contacts, Stammdaten with a DATANORM catalog, quote → order → measurement → invoices (progress,
  * final, cancellation), payments, a dunning notice, a change order accepted in part, a signed
- * report, an incoming e-invoice with cost allocation – and keeps the database for pg_dump.
+ * report, an incoming e-invoice with cost allocation, times, Plantafel, Urlaub, Nachkalkulation,
+ * Zahlungsplan and a Lieferschein – and keeps the database for pg_dump.
  */
 const out = process.env.UPGRADE_FIXTURE_OUT
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
 
 const UBL = (number: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -311,6 +316,74 @@ describe.skipIf(!process.env.DATABASE_URL || !out)('Upgrade fixture (generator)'
     )
     await ok(admin.post('/api/v1/projects', { name: 'Bad Privat', customerId: privateCustomer.id }))
     await ok(admin.post(`/api/v1/contacts/${privateCustomer.id}/erase`, { confirm: true }))
+
+    // Seit 0.3.0 (0054–0074): Zeiten (freigegeben, Gegenbuchung), Plantafel, Urlaub,
+    // Nachkalkulation, Zahlungsplan, Lieferschein mit Empfangsbestätigung
+    const [chef] = (await h.sql`
+      select id from app_user where email = 'chef@muster-bau.example'`) as unknown as [
+      { id: string },
+    ]
+    const time = (workDate: string) =>
+      ok(
+        admin.post('/api/v1/time-entries', {
+          projectId,
+          workDate,
+          start: '07:00',
+          end: '15:30',
+          breakMinutes: 30,
+        }),
+      ).then((r) => (r as unknown as { id: string }[])[0] as { id: string })
+    const worked = await time('2026-11-18')
+    const typo = await time('2026-11-19')
+    await ok(admin.post('/api/v1/time-entries/approve', { ids: [worked.id, typo.id] }))
+    await ok(admin.post(`/api/v1/time-entries/${typo.id}/reverse`, {}))
+    await ok(
+      admin.post('/api/v1/assignments', {
+        userId: chef.id,
+        projectId,
+        startDate: '2026-11-23',
+        endDate: '2026-11-25',
+        note: 'Estrich',
+      }),
+    )
+    await ok(
+      admin.post('/api/v1/absences', {
+        userId: chef.id,
+        kind: 'vacation',
+        startDate: '2026-12-21',
+        endDate: '2026-12-23',
+      }),
+    )
+    const vacation = await admin.put(`/api/v1/vacation/${chef.id}/2026`, {
+      entitlementDays: 30,
+      carriedOverDays: 2.5,
+    })
+    expect(vacation.statusCode, vacation.body).toBe(204)
+    await ok(
+      admin.post(`/api/v1/projects/${projectId}/costs`, {
+        costDate: '2026-11-18',
+        costType: 'equipment',
+        description: 'Minibagger 1 Tag',
+        netCents: 18_000,
+      }),
+    )
+    await ok(
+      admin.put(`/api/v1/documents/${ab.id}/payment-plan`, {
+        rates: [
+          { label: '1. Abschlag', percent: '30' },
+          { label: 'Schluss', amountCents: 50_000, condition: 'nach Abnahme' },
+        ],
+      }),
+    )
+    const delivery = await create({ type: 'delivery_note', sourceDocumentId: ab.id })
+    await ok(
+      admin.post(`/api/v1/documents/${delivery.id}/finalize`, {
+        receipt: {
+          name: 'Frau Berger',
+          signatureAssetId: (await ok(admin.upload('/api/v1/signatures', PNG))).assetId,
+        },
+      }),
+    )
 
     // Zweite Firma (Mandantentrennung), wie createTenant() in @easybau/db/test-support
     const [ids] = (await h.sql`select uuid_v7() as tenant, uuid_v7() as "user"`) as unknown as [
