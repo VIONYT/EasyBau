@@ -1,6 +1,14 @@
 import type { Tx } from '@easybau/db'
-import { GaebError, type GaebMeta, type GaebNode, readGaeb, toGaebX84 } from '@easybau/einvoice'
-import { type GaebImportResult, gaebImportRequest } from '@easybau/schemas'
+import { CalculationError, Decimal, scaleMarkupPercent, toCents } from '@easybau/domain'
+import {
+  GaebError,
+  type GaebLv,
+  type GaebMeta,
+  type GaebNode,
+  readGaeb,
+  toGaebX84,
+} from '@easybau/einvoice'
+import { type GaebDeviation, type GaebImportResult, gaebImportRequest } from '@easybau/schemas'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import {
@@ -12,18 +20,132 @@ import {
 } from '../context.js'
 import { HttpError, notFound, parse } from '../http.js'
 import { createDocument, recalculate } from './documents.js'
-import { contentDisposition } from './files.js'
+import { contentDisposition, storeGeneratedFile } from './files.js'
 import { todayOf } from './receivable-state.js'
 
 /**
- * GAEB DA XML 3.2/3.3 (Entscheidung Nutzer): an LV (X81–X83) becomes a new quote in the project,
- * keeping the Ordnungszahlen; the priced quote goes back to the client as bid (X84).
+ * GAEB DA XML 3.2/3.3/3.4 (Entscheidungen Nutzer): an LV (X81–X83) becomes a new quote in the
+ * project, keeping the Ordnungszahlen; the priced quote goes back to the client as bid (X84). The
+ * award (X86) becomes the order confirmation from that quote, with the awarded quantities and
+ * prices – the differences are shown first. The original file is kept in the project's Ablage.
  */
 
 const projectParam = z.object({ id: z.uuid('Ungültige ID.') })
 const documentParam = z.object({ id: z.uuid('Ungültige ID.') })
 const PRICED = ['item', 'lump_sum', 'optional', 'alternative']
 const COUNTED = ['item', 'lump_sum']
+const FOLDER = 'GAEB'
+
+type AwardItem = Extract<GaebNode, { kind: 'item' }>
+const itemsOf = (nodes: GaebNode[]): AwardItem[] =>
+  nodes.flatMap((n) => (n.kind === 'title' ? itemsOf(n.children) : n.kind === 'item' ? [n] : []))
+const priceCents = (euro: string) => toCents(new Decimal(euro).mul(100))
+const same = (a: string, b: string) => new Decimal(a).eq(b)
+
+interface QuoteItem {
+  id: string
+  oz: string
+  type: string
+  shortText: string
+  quantity: string
+  unitPriceCents: string
+}
+
+/** The GAEB quote of the project the award belongs to: same LV id, else the only one. */
+async function quoteFor(tx: Tx, projectId: string, lv: GaebLv) {
+  const quotes = await tx<{ id: string; number: string | null; boqId: string }[]>`
+    select id, number, gaeb->>'boqId' as "boqId" from document
+    where project_id = ${projectId} and type = 'quote' and gaeb is not null
+      and status in ('finalized', 'sent', 'accepted')
+    order by created_at desc`
+  return quotes.find((q) => q.boqId === lv.meta.boqId) ?? (quotes.length === 1 ? quotes[0] : null)
+}
+
+/** Differences between award and quote; positions of the award missing in the quote are problems. */
+function compareAward(quote: QuoteItem[], lv: GaebLv) {
+  const awarded = new Map(itemsOf(lv.nodes).map((i) => [i.oz, i]))
+  const problems = [...awarded.keys()]
+    .filter((oz) => !quote.some((q) => q.oz === oz))
+    .map((oz) => `Position ${oz} des Auftrags fehlt im Angebot.`)
+  const deviations: GaebDeviation[] = []
+  for (const q of quote) {
+    const a = awarded.get(q.oz)
+    const base = { oz: q.oz, shortText: q.shortText }
+    if (!a || a.award?.notApplicable || (q.type === 'alternative' && !a.award?.accepted)) {
+      deviations.push({ ...base, kind: 'removed', from: null, to: null })
+      continue
+    }
+    if ((q.type === 'alternative' || q.type === 'optional') && a.award?.accepted)
+      deviations.push({ ...base, kind: 'accepted', from: null, to: null })
+    if (!same(a.quantity, q.quantity))
+      deviations.push({ ...base, kind: 'quantity', from: q.quantity, to: a.quantity })
+    const up = a.award?.unitPrice
+    if (up && priceCents(up).toString() !== q.unitPriceCents)
+      deviations.push({
+        ...base,
+        kind: 'price',
+        from: q.unitPriceCents,
+        to: priceCents(up).toString(),
+      })
+  }
+  return { deviations, problems }
+}
+
+/**
+ * Applies the award to the order confirmation (a copy of the quote). A changed price of a
+ * calculated position scales its Zuschläge (the costs stay); if that does not reach the price to the
+ * cent, the Kalkulation is removed and the awarded price set (named in the hints).
+ */
+async function applyAward(tx: Tx, abId: string, deviations: GaebDeviation[]) {
+  const items = new Map(
+    (
+      await tx<{ id: string; oz: string; unitPriceCents: string; calculated: boolean }[]>`
+        select i.id, i.oz, coalesce(i.unit_price_cents, 0)::text as "unitPriceCents",
+               exists (select 1 from item_calc_component c where c.document_item_id = i.id) as calculated
+        from document_item i where i.document_id = ${abId} and i.oz is not null`
+    ).map((i) => [i.oz, i]),
+  )
+  const priced: { id: string; oz: string; target: string }[] = []
+  for (const d of deviations) {
+    const item = items.get(d.oz)
+    if (!item) continue
+    if (d.kind === 'removed') await tx`delete from document_item where id = ${item.id}`
+    else if (d.kind === 'accepted')
+      await tx`update document_item set position_type = 'item' where id = ${item.id}`
+    else if (d.kind === 'quantity')
+      await tx`update document_item set quantity = ${d.to} where id = ${item.id}`
+    else if (!item.calculated || item.unitPriceCents === '0')
+      await tx`update document_item set unit_price_cents = ${d.to} where id = ${item.id}`
+    else {
+      const ratio = new Decimal(d.to as string).div(item.unitPriceCents)
+      const lines = await tx<{ id: string; markup: string }[]>`
+        select id, markup_percent::text as markup from item_calc_component
+        where document_item_id = ${item.id}`
+      try {
+        for (const line of lines)
+          await tx`update item_calc_component set markup_percent = ${scaleMarkupPercent(line.markup, ratio)}
+                   where id = ${line.id}`
+      } catch (error) {
+        if (!(error instanceof CalculationError)) throw error
+      }
+      priced.push({ id: item.id, oz: d.oz, target: d.to as string })
+    }
+  }
+  await recalculate(tx, abId)
+  const hints: string[] = []
+  for (const p of priced) {
+    const [row] = await tx<{ up: string }[]>`
+      select coalesce(unit_price_cents, 0)::text as up from document_item where id = ${p.id}`
+    if (row?.up === p.target) continue
+    await tx`delete from item_calc_component where document_item_id = ${p.id}`
+    await tx`update document_item set unit_price_cents = ${p.target} where id = ${p.id}`
+    hints.push(
+      `Position ${p.oz}: Der beauftragte Preis ließ sich nicht über die Zuschläge erreichen, die Kalkulation wurde entfernt.`,
+    )
+  }
+  if (hints.length) await recalculate(tx, abId)
+  return hints
+}
 
 type Unit = { id: string; symbol: string; name: string; aliases: string[]; unece: string }
 
@@ -89,7 +211,8 @@ export function registerGaebRoutes(app: FastifyInstance, services: Services) {
   // LVs with long texts exceed the default 1 MB body limit.
   app.post(
     '/api/v1/projects/:id/gaeb-import',
-    { bodyLimit: 11 * 1024 * 1024 },
+    // Text plus the original as Base64.
+    { bodyLimit: 26 * 1024 * 1024 },
     async (request, reply): Promise<GaebImportResult> => {
       const auth = requirePermission(request, 'document.write')
       const { id } = parse(projectParam, request.params)
@@ -102,10 +225,70 @@ export function registerGaebRoutes(app: FastifyInstance, services: Services) {
           throw new HttpError(400, error.message, { xml: error.message })
         throw error
       }
-      const result = await inTenant(services, auth, async (tx) => {
+      const keepOriginal = (tx: Tx) =>
+        storeGeneratedFile(tx, services, auth, id, {
+          folderName: FOLDER,
+          filename: input.filename ?? `GAEB.x${lv.phase}`,
+          data: input.original
+            ? Buffer.from(input.original, 'base64')
+            : Buffer.from(input.xml, 'utf8'),
+        })
+      const result = await inTenant(services, auth, async (tx): Promise<GaebImportResult> => {
         const project = await requireVisibleProject(tx, auth, id)
         if (project.archived) {
           throw new HttpError(409, 'Das Projekt ist archiviert. Bitte zuerst wiederherstellen.')
+        }
+        const summary = {
+          dryRun: input.dryRun,
+          phase: lv.phase,
+          version: lv.meta.version,
+          projectName: lv.meta.projectName,
+          boqName: lv.meta.boqName,
+        }
+        if (lv.phase === '86') {
+          const { units: _, ...stats } = count(lv.nodes)
+          const quote = await quoteFor(tx, id, lv)
+          if (!quote) {
+            return {
+              ...summary,
+              ...stats,
+              unknownUnits: [],
+              problems: [
+                'Im Projekt gibt es kein fertiggestelltes GAEB-Angebot zu diesem Auftrag. Bitte zuerst das Leistungsverzeichnis (X83) einlesen und das Angebot fertigstellen.',
+              ],
+              documentId: null,
+              award: null,
+              hints: [],
+            }
+          }
+          const quoteItems = await tx<QuoteItem[]>`
+            select id, oz, position_type as type, short_text as "shortText",
+                   trim_scale(coalesce(quantity, 0))::text as quantity,
+                   coalesce(unit_price_cents, 0)::text as "unitPriceCents"
+            from document_item
+            where document_id = ${quote.id} and oz is not null and position_type = any(${PRICED})
+            order by oz`
+          const { deviations, problems } = compareAward(quoteItems, lv)
+          problems.push(...lv.problems)
+          let documentId: string | null = null
+          let hints: string[] = []
+          if (!input.dryRun && !problems.length) {
+            documentId = await createDocument(tx, auth, id, {
+              type: 'order_confirmation',
+              sourceDocumentId: quote.id,
+            })
+            hints = await applyAward(tx, documentId, deviations)
+            await keepOriginal(tx)
+          }
+          return {
+            ...summary,
+            ...stats,
+            unknownUnits: [],
+            problems,
+            documentId,
+            award: { quoteId: quote.id, quoteNumber: quote.number, deviations },
+            hints,
+          }
         }
         const unitOf = await unitResolver(tx)
         const stats = count(lv.nodes)
@@ -129,19 +312,18 @@ export function registerGaebRoutes(app: FastifyInstance, services: Services) {
           await insertNodes(tx, auth, documentId, lv.nodes, null, unitOf, rate?.percent ?? '19')
           await tx`update document set gaeb = ${tx.json(lv.meta as never)} where id = ${documentId}`
           await recalculate(tx, documentId)
+          await keepOriginal(tx)
         }
         return {
-          dryRun: input.dryRun,
-          phase: lv.phase,
-          version: lv.meta.version,
-          projectName: lv.meta.projectName,
-          boqName: lv.meta.boqName,
+          ...summary,
           titles: stats.titles,
           items: stats.items,
           texts: stats.texts,
           unknownUnits,
           problems,
           documentId,
+          award: null,
+          hints: [],
         }
       })
       return reply.code(result.documentId ? 201 : 200).send(result)
@@ -206,6 +388,7 @@ export function registerGaebRoutes(app: FastifyInstance, services: Services) {
               unitPriceCents: BigInt(i.up),
               totalCents: BigInt(i.total),
               counted: COUNTED.includes(i.type),
+              markup: doc.gaeb?.markups?.includes(i.oz as string) ?? false,
             })),
           }),
         }

@@ -1885,9 +1885,15 @@ const de = {
   'cc.preview': 'Vorschau',
   'gaeb.import': 'GAEB importieren',
   'gaeb.hint':
-    'Leistungsverzeichnis als GAEB DA XML 3.2 oder 3.3 (X81, X82, X83) einlesen. Es entsteht ein neues Angebot mit den Ordnungszahlen der Ausschreibung; die Preise tragen Sie ein und geben das Angebot als X84 zurück.',
+    'Leistungsverzeichnis als GAEB DA XML 3.2, 3.3 oder 3.4 (X81, X82, X83) einlesen: Es entsteht ein neues Angebot mit den Ordnungszahlen der Ausschreibung; die Preise tragen Sie ein und geben das Angebot als X84 zurück. Den Auftrag (X86) lesen Sie hier ebenfalls ein: Er wird mit dem GAEB-Angebot verglichen und wird zur Auftragsbestätigung. Die Datei landet im Ordner „GAEB“ der Ablage.',
   'gaeb.file': 'GAEB-Datei',
   'gaeb.run': 'Angebot anlegen',
+  'gaeb.runAward': 'Auftragsbestätigung anlegen',
+  'gaeb.award': 'Auftrag zum Angebot {quote}: {n} Abweichungen.',
+  'gaeb.deviation.quantity': 'Menge',
+  'gaeb.deviation.price': 'Einheitspreis',
+  'gaeb.deviation.removed': 'entfällt',
+  'gaeb.deviation.accepted': 'beauftragt',
   'gaeb.summary':
     'X{phase} (DA XML {version}) „{name}“: {titles} Titel, {items} Positionen, Hinweistexte: {texts}.',
   'gaeb.download': 'GAEB X84 (Angebotsabgabe)',

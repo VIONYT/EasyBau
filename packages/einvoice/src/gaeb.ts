@@ -2,7 +2,8 @@ import { escapeXml } from './xml.js'
 import { child, childrenOf, readXml, textAt, type XmlElement, XmlReadError } from './xml-read.js'
 
 /**
- * GAEB DA XML 3.2/3.3: read a Leistungsverzeichnis (X81, X82, X83) and write the bid (X84).
+ * GAEB DA XML 3.2/3.3/3.4: read a Leistungsverzeichnis (X81, X82, X83) or an award (X86) and write
+ * the bid (X84).
  * Pure, no I/O. The Ordnungszahl is the RNoPart of every level joined with "." (plus RNoIndex);
  * the bid is matched by it, so imported positions keep their OZ (document.gaeb).
  */
@@ -20,6 +21,18 @@ export interface GaebMeta {
   boqName: string
   projectName: string
   breakdown: GaebBreakdown[]
+  /** OZ of Zuschlagspositionen (MarkupItem): imported as lump sum, written back as MarkupItem. */
+  markups?: string[]
+}
+
+/** What the client's award (X86) says about a position. */
+export interface GaebAward {
+  /** Awarded unit price in euro as written (e.g. "12.50"); null = none. */
+  unitPrice: string | null
+  /** Alternative chosen (Accepted) or Bedarfsposition awarded (ProvisAccpt). */
+  accepted: boolean
+  /** Position entfällt (NotAppl). */
+  notApplicable: boolean
 }
 
 export type GaebPositionType = 'item' | 'lump_sum' | 'optional' | 'alternative'
@@ -34,6 +47,10 @@ export type GaebNode =
       unit: string
       shortText: string
       longText: string | null
+      /** Zuschlagsposition (MarkupItem). */
+      markup?: boolean
+      /** Only in an award (X86). */
+      award?: GaebAward
     }
   | { kind: 'text'; shortText: string | null; longText: string | null }
 
@@ -49,8 +66,10 @@ export class GaebError extends Error {
   override name = 'GaebError'
 }
 
-const READABLE_PHASES = ['81', '82', '83']
-const VERSIONS = ['3.2', '3.3']
+const READABLE_PHASES = ['81', '82', '83', '86']
+/** Version → VersDate of the official schemas the files are checked against. */
+const VERSIONS: Record<string, string> = { '3.2': '2013-10', '3.3': '2021-05', '3.4': '2026-09' }
+const PRICE = /^-?\d{1,14}(\.\d+)?$/
 const QUANTITY = /^-?\d{1,14}(\.\d+)?$/
 
 /** Plain text of a GAEB formatted text (p/span/br …); paragraphs become lines. */
@@ -81,7 +100,7 @@ function descriptionOf(el: XmlElement) {
 
 const yes = (el: XmlElement, name: string) => textAt(el, name)?.toLowerCase() === 'yes'
 
-/** Reads an LV (X81/X82/X83). Throws GaebError when it is no readable GAEB DA XML 3.2/3.3 file. */
+/** Reads an LV (X81/X82/X83) or award (X86). Throws GaebError for anything else. */
 export function readGaeb(xml: string): GaebLv {
   let root: XmlElement
   try {
@@ -93,16 +112,16 @@ export function readGaeb(xml: string): GaebLv {
   }
   if (root.name !== 'GAEB') throw new GaebError('Die Datei ist keine GAEB-DA-XML-Datei.')
   const version = textAt(root, 'GAEBInfo', 'Version') ?? ''
-  if (!VERSIONS.includes(version)) {
+  if (!VERSIONS[version]) {
     throw new GaebError(
-      `GAEB DA XML ${version || '(ohne Version)'} wird nicht unterstützt, nur 3.2 und 3.3.`,
+      `GAEB DA XML ${version || '(ohne Version)'} wird nicht unterstützt, nur 3.2, 3.3 und 3.4.`,
     )
   }
   const award = child(root, 'Award')
   const phase = textAt(award, 'DP') ?? ''
   if (!READABLE_PHASES.includes(phase)) {
     throw new GaebError(
-      `Austauschphase X${phase || '?'} kann nicht eingelesen werden, nur Leistungsverzeichnisse (X81, X82, X83).`,
+      `Austauschphase X${phase || '?'} kann nicht eingelesen werden, nur Leistungsverzeichnisse (X81, X82, X83) und Aufträge (X86).`,
     )
   }
   const boq = child(award, 'BoQ')
@@ -124,6 +143,18 @@ export function readGaeb(xml: string): GaebLv {
   }
 
   const problems: string[] = []
+  const markups: string[] = []
+  // A Zuschlagsposition has no unit price, its amount (IT) is the price of the lump sum.
+  const awardOf = (el: XmlElement, price: 'UP' | 'IT' = 'UP'): GaebAward => {
+    const up = textAt(el, price)
+    if (up !== null && !PRICE.test(up))
+      problems.push(`Position ${el.attrs.RNoPart ?? ''}: Einheitspreis „${up}“ ist ungültig.`)
+    return {
+      unitPrice: up !== null && PRICE.test(up) ? up : null,
+      accepted: yes(el, 'Accepted') || yes(el, 'ProvisAccpt'),
+      notApplicable: yes(el, 'NotAppl'),
+    }
+  }
   const walk = (body: XmlElement | null, prefix: string[]): GaebNode[] => {
     const nodes: GaebNode[] = []
     const entries = (body?.children ?? []).flatMap((c) =>
@@ -164,6 +195,7 @@ export function readGaeb(xml: string): GaebLv {
           unit: textAt(el, 'QU') ?? '',
           shortText: (short || long?.split('\n')[0] || oz).slice(0, 500),
           longText: long ? long.slice(0, 20_000) : null,
+          ...(phase === '86' ? { award: awardOf(el) } : {}),
         })
       } else if (el.name === 'Remark' || el.name === 'PerfDescr') {
         // PerfDescr = Ausführungsbeschreibung, referenced by positions; kept as text.
@@ -172,13 +204,30 @@ export function readGaeb(xml: string): GaebLv {
         const shortText = (label || short).slice(0, 500) || null
         if (shortText || long) nodes.push({ kind: 'text', shortText, longText: long })
       } else if (el.name === 'MarkupItem') {
-        problems.push(`Zuschlagsposition ${oz} wird nicht unterstützt.`)
+        // shortcut: the Zuschlag (percent on other positions) is entered as a lump sum amount, not
+        // computed from the referenced positions – until a percent position type exists.
+        const { short, long } = descriptionOf(el)
+        markups.push(oz)
+        nodes.push({
+          kind: 'item',
+          oz,
+          positionType: 'lump_sum',
+          quantity: '1',
+          unit: 'psch',
+          shortText: (short || `Zuschlag ${oz}`).slice(0, 500),
+          longText: [long, 'Zuschlagsposition: Betrag als Pauschale eintragen.']
+            .filter(Boolean)
+            .join('\n\n')
+            .slice(0, 20_000),
+          markup: true,
+          ...(phase === '86' ? { award: awardOf(el, 'IT') } : {}),
+        })
       }
     }
     return nodes
   }
 
-  return {
+  const lv: GaebLv = {
     phase,
     meta: {
       version,
@@ -190,6 +239,8 @@ export function readGaeb(xml: string): GaebLv {
     nodes: walk(child(boq, 'BoQBody'), []),
     problems,
   }
+  if (markups.length) lv.meta.markups = markups
+  return lv
 }
 
 export interface GaebBidItem {
@@ -198,6 +249,8 @@ export interface GaebBidItem {
   totalCents: bigint
   /** Counts in the title totals (not alternative/optional). */
   counted: boolean
+  /** Zuschlagsposition: written as MarkupItem with its amount only. */
+  markup?: boolean
 }
 
 export interface GaebBid {
@@ -224,7 +277,7 @@ interface Ctgy {
 }
 
 /**
- * Writes the bid (X84, GAEB DA XML 3.2/3.3 like the tender): only what phase 84 allows – no title texts and no
+ * Writes the bid (X84, in the GAEB DA XML version of the tender): only what phase 84 allows – no title texts and no
  * position markers (the client's software takes them from its tender), UP/IT per item, Totals
  * per title. Throws GaebError for an OZ that does not fit the mask of the tender.
  */
@@ -256,7 +309,10 @@ export function toGaebX84(bid: GaebBid): string {
     const parts = item.oz.split('.')
     const index = parts.length > levels + 1 ? parts.at(-1) : null
     const rno = parts[levels] as string
-    return `<Item ID="${id('I')}" RNoPart="${escapeXml(rno)}"${index ? ` RNoIndex="${escapeXml(index)}"` : ''}>${tag('UP', money(item.unitPriceCents))}${tag('IT', money(item.totalCents))}</Item>`
+    const attrs = `RNoPart="${escapeXml(rno)}"${index ? ` RNoIndex="${escapeXml(index)}"` : ''}`
+    return item.markup
+      ? `<MarkupItem ID="${id('M')}" ${attrs}>${tag('IT', money(item.totalCents))}</MarkupItem>`
+      : `<Item ID="${id('I')}" ${attrs}>${tag('UP', money(item.unitPriceCents))}${tag('IT', money(item.totalCents))}</Item>`
   }
   const bodyXml = (node: Ctgy): string =>
     node.children.size
@@ -274,12 +330,12 @@ export function toGaebX84(bid: GaebBid): string {
     )
     .join('')
   const b = bid.bidder
-  // Answer in the version of the tender; both checked against the official XSD (3.2 2013-10, 3.3 2021-05).
-  const version = bid.meta.version === '3.2' ? '3.2' : '3.3'
+  // Answer in the version of the tender; checked against the official XSD of 3.2, 3.3 and 3.4.
+  const version = VERSIONS[bid.meta.version] ? bid.meta.version : '3.3'
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<GAEB xmlns="http://www.gaeb.de/GAEB_DA_XML/DA84/${version}">`,
-    `<GAEBInfo>${tag('Version', version)}${tag('VersDate', version === '3.2' ? '2013-10' : '2021-05')}${tag('Date', bid.date)}${tag('ProgSystem', bid.programName)}</GAEBInfo>`,
+    `<GAEBInfo>${tag('Version', version)}${tag('VersDate', VERSIONS[version] as string)}${tag('Date', bid.date)}${tag('ProgSystem', bid.programName)}</GAEBInfo>`,
     `<PrjInfo>${tag('NamePrj', bid.meta.projectName || bid.projectName)}</PrjInfo>`,
     `<Award>${tag('DP', '84')}<AwardInfo>${tag('Cur', 'EUR')}${tag('CurLbl', 'Euro')}</AwardInfo>`,
     `<CTR><Address>${tag('Name1', b.name)}${tag('Street', b.street)}${tag('PCode', b.postalCode)}${tag('City', b.city)}</Address></CTR>`,

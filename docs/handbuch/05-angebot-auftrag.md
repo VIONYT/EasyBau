@@ -43,14 +43,18 @@ Der Kunde nennt ein Budget? **Preis anpassen (Zielpreis)** – gewünschten Nett
 
 Ändert sich ein fertiges Angebot, legt **Neue Version anlegen** eine bearbeitbare Kopie an. Beim Fertigstellen bekommt sie die Nummer mit Zusatz, z. B. `A-00101-V2`. In der Übersicht zählt nur die neueste Version als offenes Angebot. Sobald eine neuere Version fertiggestellt ist, gelten ältere als **ersetzt**: Eine Auftragsbestätigung oder ein anderes Folgedokument lässt sich nur noch aus der neuesten Version erstellen.
 
-## Ausschreibung per GAEB (X83 → X84)
+## Ausschreibung per GAEB (X83 → X84 → X86)
 
-Öffentliche und viele private Auftraggeber verschicken das Leistungsverzeichnis als GAEB-Datei. Im Projekt unter **Dokumente › GAEB importieren** die Datei (`.x83`, auch `.x81`/`.x82`, GAEB DA XML 3.2 oder 3.3) wählen und **Vorschau** tippen. Die Vorschau zeigt Titel, Positionen und Hinweistexte, und was den Import verhindert:
+Öffentliche und viele private Auftraggeber verschicken das Leistungsverzeichnis als GAEB-Datei. Im Projekt unter **Dokumente › GAEB importieren** die Datei (`.x83`, auch `.x81`/`.x82`, GAEB DA XML 3.2, 3.3 oder 3.4) wählen und **Vorschau** tippen. Die Vorschau zeigt Titel, Positionen und Hinweistexte, und was den Import verhindert:
 
 - **Unbekannte Einheit:** Kürzel wie `m2`, `St` oder `psch` werden den eigenen Einheiten zugeordnet (Kürzel, Name oder Alias). Fehlt eine, legen Sie sie in Einstellungen › Einheiten mit dem GAEB-Kürzel an und prüfen erneut.
-- **Zuschlagspositionen** und ungültige Mengen werden nicht unterstützt.
+- **Ungültige Mengen** verhindern den Import.
 
-**Angebot anlegen** erzeugt einen neuen Angebotsentwurf mit den Titeln, Kurz- und Langtexten, Mengen und den **Ordnungszahlen der Ausschreibung** (z. B. `01.02.0010`). Bedarfspositionen ohne Gesamtbetrag, Alternativ- und Pauschalpositionen werden als solche übernommen, entfallene Positionen nicht. Tragen Sie die Preise ein (direkt oder per Kalkulation) und laden Sie mit **GAEB X84 (Angebotsabgabe)** die Datei für den Auftraggeber herunter. Die Ordnungszahlen bleiben fest, auch in Auftragsbestätigung und Rechnungen; eigene zusätzliche Positionen haben keine GAEB-Ordnungszahl und müssen vor der X84-Abgabe wieder entfernt werden.
+**Zuschlagspositionen** (Zuschlag in Prozent auf andere Positionen) kommen als Pauschalposition (1 psch) ins Angebot: Den Zuschlagsbetrag tragen Sie als Preis ein; im X84 steht er wieder als Zuschlagsposition.
+
+**Angebot anlegen** erzeugt einen neuen Angebotsentwurf mit den Titeln, Kurz- und Langtexten, Mengen und den **Ordnungszahlen der Ausschreibung** (z. B. `01.02.0010`). Bedarfspositionen ohne Gesamtbetrag, Alternativ- und Pauschalpositionen werden als solche übernommen, entfallene Positionen nicht. Tragen Sie die Preise ein (direkt oder per Kalkulation) und laden Sie mit **GAEB X84 (Angebotsabgabe)** die Datei für den Auftraggeber herunter. Die Ordnungszahlen bleiben fest, auch in Auftragsbestätigung und Rechnungen; eigene zusätzliche Positionen haben keine GAEB-Ordnungszahl und müssen vor der X84-Abgabe wieder entfernt werden. Die eingelesene Datei liegt unverändert im Ordner **GAEB** der Projektablage.
+
+**Auftrag (X86):** Erteilt der Auftraggeber den Auftrag als GAEB-Datei, lesen Sie die `.x86` ebenso unter **GAEB importieren** ein – das Angebot muss fertiggestellt sein. Die Vorschau zeigt, was der Auftrag gegenüber dem Angebot ändert: andere Mengen oder Einheitspreise, gewählte Alternativ- und beauftragte Bedarfspositionen, entfallene Positionen. Positionen, die im Angebot fehlen, verhindern den Import. **Auftragsbestätigung anlegen** erzeugt den Entwurf aus dem Angebot mit diesen Änderungen. Ein geänderter Preis einer kalkulierten Position wird über die Zuschläge erreicht, die Kosten bleiben; geht das nicht auf den Cent genau, wird die Kalkulation dieser Position entfernt und das angezeigt.
 
 ## Auftragsbestätigung (Hauptauftrag)
 

@@ -119,4 +119,132 @@ describe.skipIf(!process.env.DATABASE_URL)('GAEB (integration)', () => {
     expect(refused.statusCode).toBe(409)
     expect(refused.json().detail).toContain('Zusatz')
   })
+
+  it('turns the award (X86) into the order confirmation from the GAEB quote', async () => {
+    const customerId = (
+      await admin.post('/api/v1/contacts', {
+        kind: 'organization',
+        organizationName: 'Stadt Hannover',
+        addresses: [
+          { kind: 'main', street: 'Trammplatz 2', postalCode: '30159', city: 'Hannover' },
+        ],
+      })
+    ).json().id
+    const project = (await admin.post('/api/v1/projects', { name: 'Schule', customerId })).json().id
+    const url = `/api/v1/projects/${project}/gaeb-import`
+    const original = Buffer.from(x83(), 'utf8').toString('base64')
+    const imported = await admin.post(url, {
+      xml: x83(),
+      dryRun: false,
+      filename: 'Ausschreibung.x83',
+      original,
+    })
+    const quoteId = (imported.json() as GaebImportResult).documentId as string
+    const quote = (await admin.get(`/api/v1/documents/${quoteId}`)).json() as DocumentDetail
+    const at = (oz: string) => quote.items.find((i) => i.oz === oz)?.id
+    const units = (await admin.get('/api/v1/units')).json() as { id: string; symbol: string }[]
+    // 01.0010 calculated: 30 min × 40 €/h + 20 % = 24,00 €.
+    const calc = await admin.post(
+      `/api/v1/documents/${quoteId}/items/${at('01.0010')}/calculation`,
+      {
+        lines: [
+          {
+            kind: 'labor',
+            quantity: '30',
+            unitId: units.find((u) => u.symbol === 'min')?.id,
+            unitCostCents: 4000,
+            markupPercent: '20',
+          },
+        ],
+      },
+    )
+    expect(calc.statusCode, calc.body).toBe(200)
+    await admin.patch(`/api/v1/documents/${quoteId}/items/${at('01.0020')}`, {
+      unitPriceCents: 1200,
+    })
+    await admin.patch(`/api/v1/documents/${quoteId}/items/${at('02.0010')}`, {
+      unitPriceCents: 25000,
+    })
+
+    const x86 = x83()
+      .replace('DA83/3.2', 'DA86/3.2')
+      .replace('<DP>83', '<DP>86')
+      .replace('<Qty>12.500</Qty>', '<Qty>13</Qty><UP>25.00</UP>')
+      .replace(
+        '<Provis>WithoutTotal</Provis>',
+        '<Provis>WithoutTotal</Provis><ProvisAccpt>Yes</ProvisAccpt>',
+      )
+      .replace(
+        '<LumpSumItem>Yes</LumpSumItem>',
+        '<NotAppl>Yes</NotAppl><LumpSumItem>Yes</LumpSumItem>',
+      )
+    // The quote is still a draft: no award without a finished GAEB quote.
+    const early = (await admin.post(url, { xml: x86 })).json() as GaebImportResult
+    expect(early.problems[0]).toContain('kein fertiggestelltes GAEB-Angebot')
+
+    const fin = await admin.post(`/api/v1/documents/${quoteId}/finalize`, {
+      acknowledgeWarnings: true,
+    })
+    expect(fin.statusCode, fin.body).toBe(200)
+    const preview = (await admin.post(url, { xml: x86 })).json() as GaebImportResult
+    expect(preview.problems).toEqual([])
+    expect(preview.award?.quoteId).toBe(quoteId)
+    expect(preview.award?.deviations.map((d) => [d.oz, d.kind, d.from, d.to])).toEqual([
+      ['01.0010', 'quantity', '12.5', '13'],
+      ['01.0010', 'price', '2400', '2500'],
+      ['01.0020', 'accepted', null, null],
+      ['02.0010', 'removed', null, null],
+    ])
+    // An award with a position the quote does not have is refused.
+    const extra = (
+      await admin.post(url, { xml: x86.replace('RNoPart="0020"', 'RNoPart="0030"') })
+    ).json() as GaebImportResult
+    expect(extra.problems).toContain('Position 01.0030 des Auftrags fehlt im Angebot.')
+
+    const res = await admin.post(url, { xml: x86, dryRun: false, filename: 'Auftrag.x86' })
+    expect(res.statusCode, res.body).toBe(201)
+    const result = res.json() as GaebImportResult
+    expect(result.hints).toEqual([])
+    const ab = (await admin.get(`/api/v1/documents/${result.documentId}`)).json() as DocumentDetail
+    expect(ab.type).toBe('order_confirmation')
+    expect(
+      ab.items.map((i) => [i.oz, i.positionType, i.quantity, i.unitPriceCents, i.totalCents]),
+    ).toEqual([
+      ['01', 'title', null, null, null],
+      ['01.0010', 'item', '13', 2500, 32_500],
+      ['01.0020', 'item', '5', 1200, 6_000],
+      ['02', 'title', null, null, null],
+    ])
+    // The awarded price came from scaled Zuschläge: the Kalkulation (costs) is kept.
+    expect(ab.items[1]?.costLines.map((l) => l.markupPercent)).toEqual(['25'])
+
+    // An awarded price of 0 cannot come from Zuschläge: the Kalkulation goes, the price is set.
+    const free = await admin.post(url, {
+      xml: x86.replace('<UP>25.00</UP>', '<UP>0</UP>'),
+      dryRun: false,
+      filename: 'Auftrag.x86',
+    })
+    expect(free.statusCode, free.body).toBe(201)
+    expect((free.json() as GaebImportResult).hints[0]).toContain('01.0010')
+    const second = (
+      await admin.get(`/api/v1/documents/${(free.json() as GaebImportResult).documentId}`)
+    ).json() as DocumentDetail
+    expect(second.items[1]).toMatchObject({ unitPriceCents: 0, costLines: [] })
+
+    const folders = (await admin.get(`/api/v1/projects/${project}/folders`)).json() as {
+      id: string
+      name: string
+    }[]
+    const gaeb = folders.find((f) => f.name === 'GAEB')?.id
+    const files = (
+      await admin.get(`/api/v1/projects/${project}/files?folderId=${gaeb}`)
+    ).json() as {
+      filename: string
+    }[]
+    expect(files.map((f) => f.filename).sort()).toEqual([
+      'Auftrag.x86',
+      'Auftrag.x86',
+      'Ausschreibung.x83',
+    ])
+  })
 })

@@ -39,6 +39,7 @@ export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
                 ${item('0030', '<Provis>WithoutTotal</Provis><Qty>10</Qty><QU>Std</QU>', 'Stundenlohn Bedarf')}
                 ${item('0040', '<ALNGroupNo>1</ALNGroupNo><ALNSerNo>1</ALNSerNo><Qty>120.5</Qty><QU>m3</QU>', 'Alternativ: Bagger')}
                 <Item ID="I_idx" RNoPart="0060" RNoIndex="A"><QtyTBD>Yes</QtyTBD><QU>m2</QU></Item>
+                <MarkupItem ID="M_1" RNoPart="0070"><MarkupType>AllInCat</MarkupType><Description>${outline('Zuschlag Erschwernis')}</Description></MarkupItem>
               </Itemlist></BoQBody>
             </BoQCtgy>
             <BoQCtgy ID="C0102" RNoPart="02"><LblTx><span>Entfällt</span></LblTx><NotApplBoQ>Yes</NotApplBoQ>
@@ -51,7 +52,35 @@ export const X83 = `<?xml version="1.0" encoding="UTF-8"?>
   </Award>
 </GAEB>`
 
+/** The award (X86) of the tender above: prices, one alternative chosen, one position dropped. */
+export const X86 = X83.replace('DA83/3.3', 'DA86/3.3')
+  .replace('<DP>83', '<DP>86')
+  .replace(
+    '<Qty>120.500</Qty><QU>m3</QU>',
+    '<Qty>130</Qty><QU>m3</QU><UP>12.40</UP><IT>1612.00</IT>',
+  )
+  .replace('<Qty>1.000</Qty><QU>psch</QU>', '<NotAppl>Yes</NotAppl><Qty>1.000</Qty><QU>psch</QU>')
+  .replace('<ALNSerNo>1</ALNSerNo>', '<ALNSerNo>1</ALNSerNo><Accepted>Yes</Accepted>')
+  .replace('<QU>Std</QU>', '<QU>Std</QU><UP>12,5</UP>')
+  .replace('<MarkupType>AllInCat</MarkupType>', '<MarkupType>AllInCat</MarkupType><IT>99.00</IT>')
+
 describe('GAEB DA XML', () => {
+  it('reads the award (X86) per position', () => {
+    const lv = readGaeb(X86)
+    expect(lv.phase).toBe('86')
+    const sub = lv.nodes[2]?.kind === 'title' ? lv.nodes[2].children[0] : null
+    const items = sub?.kind === 'title' ? sub.children : []
+    expect(items.map((i) => (i.kind === 'item' ? [i.oz, i.quantity, i.award] : null))).toEqual([
+      ['01.01.0010', '130', { unitPrice: '12.40', accepted: false, notApplicable: false }],
+      ['01.01.0020', '1', { unitPrice: null, accepted: false, notApplicable: true }],
+      ['01.01.0030', '10', { unitPrice: null, accepted: false, notApplicable: false }],
+      ['01.01.0040', '120.5', { unitPrice: null, accepted: true, notApplicable: false }],
+      ['01.01.0060.A', '0', { unitPrice: null, accepted: false, notApplicable: false }],
+      ['01.01.0070', '1', { unitPrice: '99.00', accepted: false, notApplicable: false }],
+    ])
+    expect(lv.problems).toEqual(['Position 0030: Einheitspreis „12,5“ ist ungültig.'])
+  })
+
   it('reads an X83 with titles, position kinds, texts and the OZ mask', () => {
     const lv = readGaeb(X83)
     expect(lv.phase).toBe('83')
@@ -84,7 +113,11 @@ describe('GAEB DA XML', () => {
       ['01.01.0030', 'optional', '10', 'Std'],
       ['01.01.0040', 'alternative', '120.5', 'm3'],
       ['01.01.0060.A', 'item', '0', 'm2'],
+      ['01.01.0070', 'lump_sum', '1', 'psch'],
     ])
+    // Zuschlagsposition: a lump sum to be priced by hand, remembered for the bid.
+    expect(items[5]).toMatchObject({ shortText: 'Zuschlag Erschwernis', markup: true })
+    expect(lv.meta.markups).toEqual(['01.01.0070'])
     expect(items[0]).toMatchObject({
       shortText: 'Boden lösen',
       longText: 'Boden Klasse 3-5 lösen\nZweite Zeile\ndritte',
@@ -94,21 +127,17 @@ describe('GAEB DA XML', () => {
   })
 
   it('rejects other versions, phases and broken files', () => {
-    expect(() => readGaeb(X83.replace('<Version>3.3', '<Version>3.1'))).toThrow(/nur 3.2 und 3.3/)
-    expect(() => readGaeb(X83.replace('<DP>83', '<DP>86'))).toThrow(/X86/)
+    expect(() => readGaeb(X83.replace('<Version>3.3', '<Version>3.1'))).toThrow(
+      /nur 3.2, 3.3 und 3.4/,
+    )
+    expect(() => readGaeb(X83.replace('<DP>83', '<DP>84'))).toThrow(/X84/)
     expect(() => readGaeb('<x/>')).toThrow(GaebError)
     expect(() => readGaeb('<!DOCTYPE x><GAEB/>')).toThrow(/kein gültiges XML/)
     expect(() => readGaeb(X83.replace(/<BoQBkdn><Type>Item.*?<\/BoQBkdn>/, ''))).toThrow(/OZ-Maske/)
-    const bad = readGaeb(
-      X83.replace('<Qty>10</Qty>', '<Qty>1,5</Qty>').replace(
-        '</Itemlist>',
-        '<MarkupItem RNoPart="0070"/></Itemlist>',
-      ),
-    )
-    expect(bad.problems).toEqual([
-      'Position 01.01.0030: Menge „1,5“ ist ungültig.',
-      'Zuschlagsposition 01.01.0070 wird nicht unterstützt.',
-    ])
+    const bad = readGaeb(X83.replace('<Qty>10</Qty>', '<Qty>1,5</Qty>'))
+    expect(bad.problems).toEqual(['Position 01.01.0030: Menge „1,5“ ist ungültig.'])
+    const noMarkup = readGaeb(X83.replace(/<MarkupItem.*<\/MarkupItem>/, ''))
+    expect(noMarkup.meta.markups).toBeUndefined()
   })
 
   it('writes the bid (X84) with prices and title totals', () => {
@@ -123,6 +152,7 @@ describe('GAEB DA XML', () => {
         { oz: '01.01.0010', unitPriceCents: 1250n, totalCents: 150625n, counted: true },
         { oz: '01.01.0030', unitPriceCents: 5000n, totalCents: 50000n, counted: false },
         { oz: '01.01.0060.A', unitPriceCents: 999n, totalCents: 0n, counted: true },
+        { oz: '01.01.0070', unitPriceCents: 0n, totalCents: 0n, counted: true, markup: true },
       ],
     }
     const xml = toGaebX84(bid)
@@ -135,6 +165,10 @@ describe('GAEB DA XML', () => {
     expect(xml).toContain('RNoPart="0060" RNoIndex="A"><UP>9.99</UP>')
     expect(xml).not.toContain('LblTx')
     expect(xml).toContain('DA84/3.3')
+    expect(xml).toContain('<MarkupItem ID="M6" RNoPart="0070"><IT>0.00</IT></MarkupItem>')
+    const v34 = toGaebX84({ ...bid, meta: { ...meta, version: '3.4' } })
+    expect(v34).toContain('DA84/3.4')
+    expect(v34).toContain('<Version>3.4</Version><VersDate>2026-09</VersDate>')
     const v32 = toGaebX84({ ...bid, meta: { ...meta, version: '3.2' } })
     expect(v32).toContain('<Version>3.2</Version><VersDate>2013-10</VersDate>')
     expect(xml.match(/<Total>1506.25<\/Total>/g)).toHaveLength(3)
