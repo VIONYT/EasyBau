@@ -26,8 +26,10 @@ export async function ownSignature(
   const [asset] = await tx`
     select 1 from tenant_asset a
     where a.id = ${assetId} and a.kind = 'signature' and a.created_by = ${auth.userId}
-      -- A customer's signature drawn on this device never becomes the own one.
+      -- A customer's signature drawn on this device never becomes the own one; the stored own one
+      -- („Meine Unterschrift“, set before any such use) always counts as own.
       and (${signer === 'other'}
+           or exists (select 1 from user_signature u where u.user_id = ${auth.userId} and u.asset_id = a.id)
            or not (exists (select 1 from report_signature s
                            where s.image_asset_id = a.id and s.signer_role <> 'contractor')
                    or exists (select 1 from measurement_sheet m where m.client_signature_asset_id = a.id)
