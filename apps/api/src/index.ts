@@ -1,4 +1,4 @@
-import type { Config } from '@easybau/config'
+import { type Config, webPushKeys } from '@easybau/config'
 import type { Sql } from '@easybau/db'
 import {
   type ArchiveStore,
@@ -85,6 +85,7 @@ export interface ApiDeps {
         | 'SMTP_HOST'
         | 'SMTP_FROM'
         | 'INCOMING_MAIL_ENABLED'
+        | 'PUSH_ENABLED'
         | 'INCOMING_MAIL_INTERVAL_MINUTES'
         | 'KOSIT_URL'
         | 'KOSIT_TIMEOUT_MS'
@@ -209,6 +210,7 @@ export function buildApi({
       SMTP_ENABLED: Boolean(config.SMTP_HOST && config.SMTP_FROM),
       SMTP_FROM: config.SMTP_FROM,
       INCOMING_MAIL_ENABLED: config.INCOMING_MAIL_ENABLED ?? false,
+      PUSH_PUBLIC_KEY: config.PUSH_ENABLED ? webPushKeys(config.APP_SECRET).publicKey : undefined,
       KOSIT_URL: config.KOSIT_URL,
     },
     storage: storage ?? new FsObjectStore(config.STORAGE_DIR ?? '/data/files'),

@@ -6,6 +6,7 @@ import { Field, FormError, optional, useForm } from '../forms'
 import { t, tf } from '../i18n'
 import { hasWaitingChanges } from '../offline/client'
 import { OfflineBar } from '../offline/OfflineBar'
+import { disablePush } from '../push'
 import { type Navigate, parseRoute, type Route, useRoute } from '../router'
 import { AuditScreen } from './audit'
 import { Catalog } from './catalog'
@@ -124,6 +125,7 @@ export function Workspace({
   ]
   const logout = async () => {
     if ((await hasWaitingChanges()) && !window.confirm(t('off.logoutWaiting'))) return
+    await disablePush().catch(() => undefined)
     await api('POST', '/api/v1/auth/logout').catch(() => undefined)
     window.history.replaceState(null, '', '/')
     onLogout()

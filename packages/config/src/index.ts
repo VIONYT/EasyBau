@@ -110,6 +110,14 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * Push-Benachrichtigungen (optional, off by default): sends encrypted notifications through the
+   * push service of the browser vendor (Google, Apple, Mozilla, Microsoft). Needs PUBLIC_URL.
+   */
+  PUSH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** How often the mailboxes are checked, in minutes. */
   INCOMING_MAIL_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
   /**
@@ -221,6 +229,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       'Invalid configuration:\n  - PASSWORD_PEPPER_PREVIOUS: muss sich von PASSWORD_PEPPER unterscheiden',
     )
   }
+  if (parsed.data.PUSH_ENABLED && !parsed.data.PUBLIC_URL) {
+    throw new ConfigError(
+      'Invalid configuration:\n  - PUBLIC_URL: erforderlich mit PUSH_ENABLED (Absenderangabe für die Push-Dienste)',
+    )
+  }
   if (parsed.data.SMTP_HOST && !parsed.data.SMTP_FROM) {
     throw new ConfigError(
       'Invalid configuration:\n  - SMTP_FROM: Absender fehlt (erforderlich mit SMTP_HOST)',
@@ -258,3 +271,4 @@ export function resolveFileSecrets(
 export const runsApi = (role: Role): boolean => role === 'all' || role === 'api'
 /** True if the process should consume background jobs. */
 export const runsWorker = (role: Role): boolean => role === 'all' || role === 'worker'
+export * from './web-push.js'

@@ -1,3 +1,4 @@
+import { isPushEndpoint } from '@easybau/config'
 import type { Tx } from '@easybau/db'
 import { dayworkDeadline, formatCents } from '@easybau/domain'
 import { germanDate } from '@easybau/exports'
@@ -7,6 +8,8 @@ import {
   type NotificationList,
   type NotificationSettings,
   notificationSettingsRequest,
+  pushSubscriptionRequest,
+  pushUnsubscribeQuery,
 } from '@easybau/schemas'
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import { z } from 'zod'
@@ -17,7 +20,7 @@ import {
   type Services,
   servicesOf,
 } from '../context.js'
-import { notFound, parse } from '../http.js'
+import { HttpError, notFound, parse } from '../http.js'
 import { hitRateLimit, loadTenantContext } from '../security/sessions.js'
 import { holidayDates } from './document-settings.js'
 import { queueEmail } from './email.js'
@@ -222,12 +225,17 @@ async function settings(
   tx: Tx,
   auth: AuthContext,
 ): Promise<NotificationSettings> {
-  const [row] = await tx<{ kinds: NotificationKind[]; digest: boolean }[]>`
-    select notify_email as kinds, notify_digest as digest from membership where user_id = ${auth.userId}`
+  const [row] = await tx<
+    { kinds: NotificationKind[]; digest: boolean; push: NotificationKind[] }[]
+  >`
+    select notify_email as kinds, notify_digest as digest, notify_push as push
+    from membership where user_id = ${auth.userId}`
   return {
     emailAvailable: services.config.SMTP_ENABLED,
     email: row?.kinds ?? [],
     digest: row?.digest ?? false,
+    pushKey: services.config.PUSH_PUBLIC_KEY ?? null,
+    push: row?.push ?? [],
   }
 }
 
@@ -408,10 +416,44 @@ export function registerNotificationRoutes(
     return inTenant(services, auth, async (tx) => {
       await tx`
         update membership set notify_email = ${[...new Set(input.email)]}::text[],
-                              notify_digest = coalesce(${input.digest ?? null}::boolean, notify_digest)
+                              notify_digest = coalesce(${input.digest ?? null}::boolean, notify_digest),
+                              notify_push = coalesce(${input.push ? [...new Set(input.push)] : null}::text[], notify_push)
         where user_id = ${auth.userId}`
       return settings(services, tx, auth)
     })
+  })
+
+  // Push auf diesem Gerät: the browser's subscription, one row per device (re-subscribing replaces it).
+  app.post('/api/v1/push/subscriptions', async (request, reply) => {
+    const auth = requirePermission(request)
+    if (!services.config.PUSH_PUBLIC_KEY)
+      throw new HttpError(409, 'Push ist auf diesem Server nicht eingeschaltet.')
+    const input = parse(pushSubscriptionRequest, request.body)
+    if (!isPushEndpoint(input.endpoint))
+      throw new HttpError(400, 'Unbekannter Push-Dienst.', { endpoint: 'Unbekannter Push-Dienst.' })
+    await inTenant(
+      services,
+      auth,
+      (tx) => tx`
+      insert into push_subscription (tenant_id, user_id, endpoint, p256dh, auth)
+      values (${auth.tenantId}, ${auth.userId}, ${input.endpoint}, ${input.keys.p256dh}, ${input.keys.auth})
+      on conflict (tenant_id, endpoint) do update
+        set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+    )
+    return reply.status(204).send()
+  })
+
+  // Logout or „ausschalten“: only the person's own device subscription.
+  app.delete('/api/v1/push/subscriptions', async (request, reply) => {
+    const auth = requirePermission(request)
+    const { endpoint } = parse(pushUnsubscribeQuery, request.query)
+    await inTenant(
+      services,
+      auth,
+      (tx) => tx`
+      delete from push_subscription where endpoint = ${endpoint} and user_id = ${auth.userId}`,
+    )
+    return reply.status(204).send()
   })
 
   app.post('/api/v1/notifications/read-all', async (request): Promise<NotificationList> => {

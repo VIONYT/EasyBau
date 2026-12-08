@@ -51,6 +51,8 @@ export interface Services {
     SMTP_FROM?: string | undefined
     /** Rechnungseingang per E-Mail allowed by the operator (INCOMING_MAIL_ENABLED). */
     INCOMING_MAIL_ENABLED?: boolean
+    /** Web Push allowed (PUSH_ENABLED): the VAPID public key for the browsers. */
+    PUSH_PUBLIC_KEY?: string | undefined
     /** KoSIT validator (ADR 0007), for the Betriebs-Check. */
     KOSIT_URL?: string | undefined
   }

@@ -26,6 +26,8 @@ export async function createHarness(
     requireAdminMfa?: boolean
     uploadMaxMb?: number
     smtp?: boolean
+    /** PUSH_ENABLED (Web Push). */
+    push?: boolean
     /** E-invoice validator; default: real KoSIT at KOSIT_URL, otherwise a stub that accepts. */
     einvoiceValidator?: EinvoiceValidator | null
     /** WORM archive; default none (originals only in the files volume). */
@@ -69,6 +71,7 @@ export async function createHarness(
         ? { SMTP_HOST: 'smtp.test', SMTP_FROM: 'Test-ERP <noreply@example.test>' }
         : {}),
       ...(options.mailboxConnector ? { INCOMING_MAIL_ENABLED: true } : {}),
+      ...(options.push ? { PUSH_ENABLED: true } : {}),
     },
     ...(options.mailboxConnector ? { mailboxConnector: options.mailboxConnector } : {}),
     storage: new FsObjectStore(storageDir),

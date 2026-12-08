@@ -65,7 +65,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
     )
 
   beforeAll(async () => {
-    h = await createHarness({ requireAdminMfa: false, smtp: true })
+    h = await createHarness({ requireAdminMfa: false, smtp: true, push: true })
     admin = new Client(h.app)
     await admin.post('/api/v1/setup', {
       setupToken: h.setupToken,
@@ -111,6 +111,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
       emailAvailable: true,
       email: [],
       digest: false,
+      pushKey: expect.stringMatching(/^B[A-Za-z0-9_-]{86}$/),
+      push: [],
     })
     expect(
       (await office.put('/api/v1/notifications/settings', { email: ['nonsense'] })).statusCode,
@@ -122,6 +124,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
       emailAvailable: true,
       email: ['incoming_invoice'],
       digest: false,
+      pushKey: expect.any(String),
+      push: [],
     })
     expect((await upload('ER-2')).statusCode).toBe(201)
     const mails = await outbox()
@@ -211,5 +215,39 @@ describe.skipIf(!process.env.DATABASE_URL)('Benachrichtigungen (integration)', (
     // Once a day.
     expect(await runDailyReminders(services)).toBe(0)
     expect((await outbox()).length).toBe(before + 1)
+  })
+
+  it('keeps one push subscription per device, only for the push services of the browsers', async () => {
+    const keys = {
+      p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    }
+    const bad = await office.post('/api/v1/push/subscriptions', {
+      endpoint: 'https://db.intern.example/x',
+      keys,
+    })
+    expect(bad.statusCode).toBe(400)
+    const endpoint = 'https://web.push.apple.com/QGeraet'
+    expect((await office.post('/api/v1/push/subscriptions', { endpoint, keys })).statusCode).toBe(
+      204,
+    )
+    // The same device after a logout and another login: it now belongs to the admin.
+    expect((await admin.post('/api/v1/push/subscriptions', { endpoint, keys })).statusCode).toBe(
+      204,
+    )
+    const rows = await h.adminSql<{ userId: string }[]>`
+      select u.email as "userId" from push_subscription s join app_user u on u.id = s.user_id`
+    expect(rows).toEqual([{ userId: 'chef@example.test' }])
+    const saved = await office.put('/api/v1/notifications/settings', {
+      email: ['incoming_invoice'],
+      push: ['report_signed', 'report_signed'],
+    })
+    expect(saved.json()).toMatchObject({ push: ['report_signed'], digest: true })
+    // Only the own subscription can be removed.
+    const query = `?endpoint=${encodeURIComponent(endpoint)}`
+    expect((await office.delete(`/api/v1/push/subscriptions${query}`)).statusCode).toBe(204)
+    expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(1)
+    expect((await admin.delete(`/api/v1/push/subscriptions${query}`)).statusCode).toBe(204)
+    expect(await h.adminSql`select 1 from push_subscription`).toHaveLength(0)
   })
 })

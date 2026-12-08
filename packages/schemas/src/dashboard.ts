@@ -91,7 +91,25 @@ export const notificationSettingsRequest = z.object({
   email: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length),
   /** E-mails once a day (morning) instead of immediately; unchanged when missing. */
   digest: z.boolean().optional(),
+  /** Kinds sent as push to the person's devices; unchanged when missing. */
+  push: z.array(z.enum(NOTIFICATION_KINDS)).max(NOTIFICATION_KINDS.length).optional(),
 })
+
+/** A browser's PushSubscription (`subscription.toJSON()`). */
+export const pushSubscriptionRequest = z.object({
+  endpoint: z.url().max(1000),
+  keys: z.object({
+    p256dh: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+=*$/)
+      .max(200),
+    auth: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+=*$/)
+      .max(100),
+  }),
+})
+export const pushUnsubscribeQuery = z.object({ endpoint: z.url().max(1000) })
 
 export interface NotificationSettings {
   /** E-mail only works with SMTP configured. */
@@ -99,6 +117,9 @@ export interface NotificationSettings {
   email: NotificationKind[]
   /** Chosen kinds arrive as one e-mail each morning instead of immediately. */
   digest: boolean
+  /** VAPID public key for `pushManager.subscribe`; null when push is off (PUSH_ENABLED). */
+  pushKey: string | null
+  push: NotificationKind[]
 }
 
 export interface NotificationItem {

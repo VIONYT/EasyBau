@@ -995,6 +995,17 @@ const de = {
   'notif.unreadShort': 'ungelesen',
   'notif.email.title': 'Per E-Mail',
   'notif.email.when': 'Wann?',
+  'notif.push.title': 'Push auf diesem Gerät',
+  'notif.push.off':
+    'Benachrichtigungen erscheinen auf dem Sperrbildschirm dieses Geräts, auch wenn die App geschlossen ist. Auf dem iPhone geht das nur, wenn EasyBau zum Home-Bildschirm hinzugefügt wurde.',
+  'notif.push.on': 'Push ist auf diesem Gerät eingeschaltet. Beim Abmelden wird es ausgeschaltet.',
+  'notif.push.enable': 'Auf diesem Gerät einschalten',
+  'notif.push.disable': 'Auf diesem Gerät ausschalten',
+  'notif.push.kinds': 'Diese Arten als Push (gilt für alle Ihre Geräte):',
+  'notif.push.denied':
+    'Der Browser hat Benachrichtigungen für diese Seite blockiert. Bitte in den Browser-Einstellungen erlauben.',
+  'notif.push.unsupported':
+    'Dieser Browser kann keine Push-Benachrichtigungen empfangen. Auf dem iPhone: EasyBau zuerst über „Teilen › Zum Home-Bildschirm“ hinzufügen und von dort öffnen.',
   'notif.email.now': 'Sofort, jede Benachrichtigung einzeln',
   'notif.email.digest': 'Einmal täglich morgens als Zusammenfassung',
   'notif.email.hint':

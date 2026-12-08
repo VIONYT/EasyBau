@@ -66,6 +66,10 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
            to_char(a.start_date, 'YYYY-MM-DD') as "Von", to_char(a.end_date, 'YYYY-MM-DD') as "Bis",
            a.note as "Notiz"
     from absence a where a.user_id = ${userId} order by a.start_date`
+  const pushDevices = await tx`
+    select split_part(endpoint, '/', 3) as "Push-Dienst",
+           to_char(created_at at time zone 'Europe/Berlin', ${tx.unsafe(TS)}) as "Eingeschaltet"
+    from push_subscription where user_id = ${userId} order by created_at`
   const [counts] = await tx<Record<string, number>[]>`
     select (select count(*)::int from audit_event where actor_user_id = ${userId}) as "Einträge im Änderungsprotokoll",
            (select count(*)::int from notification where user_id = ${userId}) as "Benachrichtigungen",
@@ -87,6 +91,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     Arbeitszeiten: times,
     'Einsätze (Plantafel)': assignments,
     Abwesenheiten: absences,
+    'Push-Benachrichtigungen (Geräte)': pushDevices,
     'Daten in dieser Firma': counts,
   }
 }

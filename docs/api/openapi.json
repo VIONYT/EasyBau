@@ -7355,6 +7355,74 @@
         }
       }
     },
+    "/api/v1/push/subscriptions": {
+      "delete": {
+        "operationId": "deleteApiV1PushSubscriptions",
+        "tags": [
+          "notifications"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "endpoint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postApiV1PushSubscriptions",
+        "tags": [
+          "notifications"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pushSubscriptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/report-templates": {
       "get": {
         "operationId": "getApiV1ReportTemplates",
@@ -13349,6 +13417,22 @@
           },
           "digest": {
             "type": "boolean"
+          },
+          "push": {
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "invoice_overdue",
+                "change_order_decided",
+                "report_signed",
+                "daywork_deadline",
+                "assignment_planned",
+                "incoming_invoice",
+                "report_deadline"
+              ]
+            }
           }
         },
         "required": [
@@ -13558,6 +13642,39 @@
         "required": [
           "documentIds",
           "confirm"
+        ]
+      },
+      "pushSubscriptionRequest": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 1000,
+            "format": "uri"
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[A-Za-z0-9_-]+=*$"
+              },
+              "auth": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9_-]+=*$"
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ]
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
         ]
       },
       "recordAdjustmentRequest": {

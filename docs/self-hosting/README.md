@@ -119,6 +119,13 @@ Danach `https://<APP_DOMAIN>` öffnen, den Code eingeben, die Firma und das erst
 
 - **Erinnerungen:** Jeden Morgen ab 6 Uhr (Europe/Berlin) erzeugt der Prozess, der die API bedient, Benachrichtigungen zu überfälligen Rechnungen und Fristen für alle Personen und verschickt die gewählten E-Mails bzw. die tägliche Zusammenfassung (einmal je Tag, mehrere API-Instanzen stimmen sich über eine Datenbank-Sperre ab). Wer API und Worker getrennt betreibt (`APP_ROLE`), braucht dafür mindestens einen Container mit `APP_ROLE=api` oder `all`.
 
+### Push-Benachrichtigungen (optional)
+
+- Standard: aus. Freischalten mit `PUSH_ENABLED=true` in der `.env` (braucht `PUBLIC_URL`), Stack neu starten. Danach schaltet jede Person Push unter „Benachrichtigungen“ je Gerät ein.
+- Der Worker schickt neue Benachrichtigungen alle 15 Sekunden an den Push-Dienst des jeweiligen Browsers: `fcm.googleapis.com` (Chrome, Android, Edge), `*.push.apple.com` (Safari, iPhone), `updates.push.services.mozilla.com` (Firefox), `*.notify.windows.com`. Andere Adressen nimmt der Server nicht an. Der Inhalt ist für das Gerät verschlüsselt; der Push-Dienst sieht nur, wann eine Nachricht an welches Gerät geht.
+- Die Schlüssel (VAPID) werden aus `APP_SECRET` abgeleitet. Wird `APP_SECRET` geändert, müssen alle Personen Push auf ihren Geräten neu einschalten.
+- Kein erneuter Versuch: eine nicht zugestellte Push-Nachricht steht weiter in der App.
+
 ### Rechnungseingang per E-Mail (optional)
 
 - Standard: aus. Freischalten mit `INCOMING_MAIL_ENABLED=true` in der `.env` (Abruf alle `INCOMING_MAIL_INTERVAL_MINUTES` Minuten, Standard 5), Stack neu starten.
