@@ -14,7 +14,7 @@
     "@easybau/config": "workspace:*",
     "@easybau/db": "workspace:*",
     "@easybau/worker": "workspace:*",
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "pino": "10.4.0"
   }
 }
