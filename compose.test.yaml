@@ -33,7 +33,7 @@ services:
 
   # Belegarchiv as in the stack (ADR 0009): RustFS, fixed test keys instead of the keys volume.
   storage:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     environment:
       RUSTFS_ACCESS_KEY: archiv-root
       RUSTFS_SECRET_KEY: archiv-test-root-secret
@@ -46,7 +46,7 @@ services:
       retries: 30
 
   storage-setup:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     entrypoint: ["sh", "/opt/storage/setup.sh"]
     environment:
       STORAGE_ROOT_USER: archiv-root
