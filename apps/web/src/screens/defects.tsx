@@ -126,12 +126,12 @@ function AssigneeSelect({
 function StatusChip({ defect }: { defect: Pick<DefectSummary, 'status' | 'dueOn'> }) {
   const overdue = defect.status !== 'done' && defect.dueOn !== null && defect.dueOn < localToday()
   return (
-    <>
+    <span className="status-chips">
       <span className={`chip chip--${CHIP[defect.status]}`}>
         {t(`def.status.${defect.status}` as TextKey)}
       </span>
       {overdue ? <span className="chip chip--pay-overdue">{t('def.overdue')}</span> : null}
-    </>
+    </span>
   )
 }
 

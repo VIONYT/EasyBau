@@ -1229,7 +1229,14 @@ async function levelOf(tx: Tx, itemId: string): Promise<number> {
  */
 export async function applyOfferStatus(
   tx: Tx,
-  actor: { tenantId: string; userId: string | null; decidedBy: string; note?: string },
+  actor: {
+    tenantId: string
+    userId: string | null
+    decidedBy: string
+    note?: string
+    /** Second decision about the same Nachtrag: people are told once per kind and reference. */
+    refId?: string
+  },
   document: { id: string; type: string },
   status: 'sent' | 'accepted' | 'partially_accepted' | 'rejected',
   acceptedItemIds: readonly string[] = [],
@@ -1296,7 +1303,7 @@ export async function applyOfferStatus(
           [...members, ...(co.createdBy && co.createdBy !== actor.userId ? [co.createdBy] : [])],
           {
             kind: 'change_order_decided',
-            refId: id,
+            refId: actor.refId ?? id,
             title: `Nachtrag N${String(co.number).padStart(2, '0')} ${
               status === 'accepted'
                 ? 'beauftragt'
@@ -1816,10 +1823,10 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
     const doc = await inTenant(services, auth, async (tx) => {
       // Same order as finalizing an invoice, which must not run while its Nachtrag is taken back.
       await lockProjectBilling(tx, id)
-      const [d] = await tx<{ type: string; status: string; withdrawn: boolean }[]>`
+      const [d] = await tx<{ type: string; status: string; withdrawn: string | null }[]>`
         select d.type, d.status,
-               exists (select 1 from offer_response r
-                       where r.document_id = d.id and r.withdrawn_at is not null) as withdrawn
+               (select r.id from offer_response r
+                where r.document_id = d.id and r.withdrawn_at is not null) as withdrawn
         from document d join project p on p.id = d.project_id
         where d.id = ${id} and ${projectVisibility(tx, auth)} for update of d`
       if (!d) throw notFound('Das Dokument')
@@ -1832,9 +1839,11 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
         partially_accepted: ['finalized', 'sent'],
         rejected: ['finalized', 'sent'],
       }
+      // The office carries out a withdrawal that did not settle itself (late, or already billed).
+      const withdrawal = status === 'rejected' && d.status === 'accepted' && d.withdrawn
       // Nachtragsversionen: only the newest version is decided.
       const [newer] = await tx`select 1 from document where previous_version_id = ${id}`
-      if (newer && status !== 'sent') {
+      if (newer && status !== 'sent' && !withdrawal) {
         throw new HttpError(
           409,
           'Es gibt eine neuere Version. Bitte über die neueste Version entscheiden.',
@@ -1843,8 +1852,6 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
       if (status === 'partially_accepted' && d.type !== 'change_order') {
         throw new HttpError(409, 'Teilweise beauftragen lassen sich nur Nachträge.')
       }
-      // The office carries out a withdrawal that did not settle itself (late, or already billed).
-      const withdrawal = status === 'rejected' && d.status === 'accepted' && d.withdrawn
       if (withdrawal && (await builtUpon(tx, id))) {
         throw new HttpError(
           409,
@@ -1861,7 +1868,12 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
       }
       await applyOfferStatus(
         tx,
-        { tenantId: auth.tenantId, userId: auth.userId, decidedBy: auth.displayName },
+        {
+          tenantId: auth.tenantId,
+          userId: auth.userId,
+          decidedBy: auth.displayName,
+          ...(withdrawal && d.withdrawn ? { refId: d.withdrawn, note: 'Widerruf angenommen' } : {}),
+        },
         { id, type: d.type },
         status,
         acceptedItemIds,

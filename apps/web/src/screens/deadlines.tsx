@@ -89,15 +89,19 @@ export function DeadlinesTile({
 }) {
   const { list } = useDeadlines()
   if (!list?.items.length) return null
+  // Open offers have their own place on the Übersicht; here they would hide the next dates.
+  const next = list.items.filter((d) => d.kind !== 'offer_followup').slice(0, TILE_ROWS)
   return (
     <section className="panel" aria-labelledby="deadlines-tile">
       <h2 id="deadlines-tile">{t('dl.title')}</h2>
-      <DeadlineRows
-        items={list.items.slice(0, TILE_ROWS)}
-        today={list.today}
-        navigate={navigate}
-        hideAmounts={hideAmounts}
-      />
+      {next.length ? (
+        <DeadlineRows
+          items={next}
+          today={list.today}
+          navigate={navigate}
+          hideAmounts={hideAmounts}
+        />
+      ) : null}
       <p>
         <a
           href="/fristen"

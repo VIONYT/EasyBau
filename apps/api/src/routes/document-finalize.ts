@@ -57,7 +57,8 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
                  select 1 from document o left join offer_response r on r.document_id = o.id
                  where o.id = d.previous_version_id
                    and ((o.type = 'change_order' and o.status in ('accepted', 'partially_accepted'))
-                        or (r.decision = 'accepted' and r.withdrawn_at is null))) as "previousAccepted"
+                        or (r.decision = 'accepted'
+                            and (r.withdrawn_at is null or o.status = 'accepted')))) as "previousAccepted"
         from document d where d.id = ${id}`
       const withdrawn =
         d.type === 'order_confirmation' ? await withdrawnOffer(tx, origin?.sourceId) : null

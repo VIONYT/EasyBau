@@ -76,11 +76,13 @@ function profileFits(data: Buffer): boolean {
     const length = data.readUInt32BE(at)
     const chunk = data.subarray(at + 8, at + 8 + length)
     if (data.toString('latin1', at + 4, at + 8) === 'iCCP') {
+      // Only the first profile is ever read. Name, zero byte, compression method, compressed profile.
       try {
-        // Name, zero byte, compression method, then the compressed profile.
         inflateSync(chunk.subarray(chunk.indexOf(0) + 2), { maxOutputLength: MAX_PROFILE_BYTES })
-      } catch {
-        return false
+        return true
+      } catch (error) {
+        // A damaged profile does no harm: the picture is printed without it.
+        return (error as NodeJS.ErrnoException).code !== 'ERR_BUFFER_TOO_LARGE'
       }
     }
     at += 12 + length

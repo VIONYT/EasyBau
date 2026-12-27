@@ -173,7 +173,7 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
       }
       const [ordered] = await tx`
         select 1 from offer_response where document_id = ${id} and decision = 'accepted'
-          and withdrawn_at is null`
+          and (withdrawn_at is null or ${locked?.status === 'accepted'})`
       if (ordered) {
         throw new HttpError(
           409,

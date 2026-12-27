@@ -73,6 +73,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     customer.post(`/api/v1/public/offer/${path}`, body)
   const accept = (token: string, body: Record<string, unknown> = {}) =>
     call('answer', { token, decision: 'accepted', name: 'Erika Muster', ...body })
+  async function saveNotice(withdrawalNotice: string | null = NOTICE) {
+    const settings = (await office.get('/api/v1/settings/documents')).json()
+    await office.put('/api/v1/settings/documents', { ...settings, withdrawalNotice })
+  }
   /** Consumer offer, accepted online by Erika Muster. */
   async function acceptedByConsumer() {
     const projectId = await project(person)
@@ -234,9 +238,19 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     await office.patch(`/api/v1/documents/${invoice}`, { serviceFrom: '2026-12-20' })
     const done = await office.post(`/api/v1/documents/${invoice}/finalize`, {})
     expect(done.statusCode, done.body).toBe(200)
-    expect((await call('answer', { token, decision: 'rejected', name: 'Max' })).statusCode).toBe(
-      410,
-    )
+    const answer = () => call('answer', { token, decision: 'rejected', name: 'Max' })
+    expect((await answer()).statusCode).toBe(410)
+    // Also after „Rechnung korrigieren“: the new invoice comes from the cancelled one, not the Angebot.
+    const cancel = await office.post(`/api/v1/documents/${invoice}/cancel`, {
+      reason: 'Anschrift falsch',
+      reissue: true,
+    })
+    expect(cancel.statusCode, cancel.body).toBe(201)
+    const [reissued] = await h.adminSql<{ id: string }[]>`
+      select id from document where source_document_id = ${invoice} and status = 'draft'`
+    const again = await office.post(`/api/v1/documents/${reissued?.id}/finalize`, {})
+    expect(again.statusCode, again.body).toBe(200)
+    expect((await answer()).statusCode).toBe(410)
     expect((await get(id)).status).toBe('finalized')
   })
 
@@ -263,9 +277,50 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
       message: '18.400 € ist zu teuer',
     })
     expect((await hints())[0]?.body).toBe('von Max https://evil.example: 18.400 € ist zu teuer')
-    expect(((await worker.get('/api/v1/notifications')).json() as NotificationList).items).toEqual(
-      [],
-    )
+    const told = async () =>
+      ((await worker.get('/api/v1/notifications')).json() as NotificationList).items.map((n) => [
+        n.title,
+        n.body,
+      ])
+    expect(await told()).toEqual([])
+
+    // A Nachtrag that is withdrawn again: the crew hears of both, without the customer's text.
+    const quote = await document(projectId, { type: 'quote' }, { contactId: person })
+    await office.post(`/api/v1/documents/${quote}/status`, { status: 'accepted' })
+    const order = await document(projectId, { type: 'order_confirmation', sourceDocumentId: quote })
+    const change = await document(projectId, {
+      type: 'change_order',
+      changeOrder: { contractDocumentId: order, basis: 'additional_work' },
+    })
+    await saveNotice()
+    const token = await link(change, { consumer: true })
+    const input = { name: 'Erika Muster', email: 'erika@example.test', message: 'geheim' }
+    expect((await accept(token, input)).statusCode).toBe(200)
+    await call('withdraw', { token, ...input })
+    expect(await told()).toEqual([
+      [expect.stringContaining('Widerruf: Nachtrag'), null],
+      [expect.stringContaining('beauftragt'), expect.not.stringContaining('geheim')],
+    ])
+  })
+
+  it('tells the office when nobody of the team may read documents', async () => {
+    await saveNotice()
+    const { id, token } = await acceptedByConsumer()
+    await h.adminSql`alter table document disable trigger user`
+    await h.adminSql`update document set created_by = null where id = ${id}`
+    await h.adminSql`alter table document enable trigger user`
+    await call('withdraw', { token, name: 'Erika Muster', email: 'erika@example.test' })
+    expect((await hints())[0]?.title).toContain('Widerruf:')
+  })
+
+  it('limits tries per link and refuses characters the database cannot store', async () => {
+    const id = await document(await project(company), { type: 'quote' }, { contactId: company })
+    const token = await link(id)
+    expect((await accept(token, { message: 'x\u0000y' })).statusCode).toBe(400)
+    const bad = { signature: Buffer.from('kein Bild').toString('base64') }
+    const codes: number[] = []
+    for (let i = 0; i < 11; i++) codes.push((await accept(token, bad)).statusCode)
+    expect(codes).toEqual([...Array(10).fill(400), 429])
   })
 
   it('never stores the token: neither in the link table nor as answer for repeats', async () => {
@@ -298,6 +353,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
   })
 
   it('needs the Widerrufsbelehrung for consumers and freezes it in the link', async () => {
+    await saveNotice(null)
     const id = await document(await project(person), { type: 'quote' }, { contactId: person })
     expect((await get(id)).offer).toMatchObject({
       suggestConsumer: true,
@@ -327,8 +383,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
 
   it('needs the Bundesland for consumers: its holidays decide when the period ends', async () => {
     const id = await document(await project(person), { type: 'quote' }, { contactId: person })
+    const open = await link(id, { consumer: true })
     await office.patch('/api/v1/settings/company', { federalState: null })
     expect((await get(id)).offer?.consumerBlocked).toContain('Bundesland')
+    expect((await accept(open, { email: 'erika@example.test' })).statusCode).toBe(409)
     await office.patch('/api/v1/settings/company', { federalState: 'NI' })
     expect((await get(id)).offer?.consumerBlocked).toBeNull()
   })
@@ -353,6 +411,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
       { finalize: false },
     )
     await office.delete(`/api/v1/documents/${order}`)
+    // … but no new version that would replace it, …
+    expect((await office.post(`/api/v1/documents/${id}/versions`)).statusCode).toBe(409)
     // … until the office accepts the withdrawal.
     const status = (body: unknown) => office.post(`/api/v1/documents/${id}/status`, body)
     expect((await status({ status: 'rejected' })).json().status).toBe('rejected')
@@ -376,6 +436,19 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     expect((await get(id)).status).toBe('rejected')
     const check = (await office.get(`/api/v1/documents/${invoice}/finalize-check`)).json()
     expect(JSON.stringify(check.warnings)).toContain('widerrufen')
+
+    // A new version the customer agrees to is a contract of its own: no warning there.
+    const version = await office.post(`/api/v1/documents/${id}/versions`)
+    expect(version.statusCode, version.body).toBe(201)
+    const second = version.json().id
+    expect((await office.post(`/api/v1/documents/${second}/finalize`, {})).statusCode).toBe(200)
+    const next = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: second },
+      { finalize: false },
+    )
+    const ok = (await office.get(`/api/v1/documents/${next}/finalize-check`)).json()
+    expect(JSON.stringify(ok.warnings)).not.toContain('widerrufen')
   })
 
   it('confirms the order to a consumer and takes the withdrawal back to the offer', async () => {

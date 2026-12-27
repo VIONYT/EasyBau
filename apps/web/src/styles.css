@@ -573,9 +573,19 @@ a.button {
 }
 
 /* A status or date beside a long title keeps its width; the title wraps. */
-.doc-line > .chip {
+.doc-line > .chip,
+.status-chips > .chip {
   flex: none;
+  align-self: start;
   white-space: nowrap;
+}
+
+.status-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-content: start;
+  justify-content: end;
+  gap: var(--space-1);
 }
 
 .chip--draft {
@@ -620,6 +630,7 @@ a.button {
 
 .doc-line {
   display: flex;
+  hyphens: auto;
   justify-content: space-between;
   gap: var(--space-4);
 }

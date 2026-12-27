@@ -36,7 +36,7 @@ import { rateLimit } from './auth-common.js'
 import { documentFileName, documentSettings, holidayDates } from './document-settings.js'
 import { applyOfferStatus, loadDocument, sendDocument } from './documents.js'
 import { queueEmail, signedMail } from './email.js'
-import { notify, projectMembersExcept } from './notifications.js'
+import { notify } from './notifications.js'
 import { builtUpon, consumerLinkProblem, offerClosed } from './offer-state.js'
 import { archiveDocumentPdf, contentDisposition, logoFor } from './pdf.js'
 import { ISO, todayIn, todayOf } from './receivable-state.js'
@@ -424,39 +424,39 @@ async function queueWithdrawalReceipt(
 }
 
 /**
- * Tells whoever wrote the offer and the project team – of it only people who may read documents:
- * customers write about prices in their message.
+ * Tells whoever wrote the offer and the project team. The text goes only to people who may read
+ * documents (customers write about prices in it); is none of them left, to the office. With `crew`
+ * the others of the team get the title: they must not go on with a Nachtrag that was withdrawn.
  */
 async function tellOffice(
   tx: Tx,
   tenantId: string,
   documentId: string,
-  input: { refId: string; title: string; body: string | null },
+  input: { refId: string; title: string; body: string | null; crew?: boolean },
 ) {
-  const [doc] = await tx<{ projectId: string; createdBy: string | null }[]>`
-    select d.project_id as "projectId",
-           (select m.user_id from membership m where m.user_id = d.created_by) as "createdBy"
-    from document d where d.id = ${documentId}`
-  if (!doc) return
-  const people = [
-    ...(await projectMembersExcept(tx, doc.projectId, null)),
-    ...(doc.createdBy ? [doc.createdBy] : []),
-  ]
-  const readers = people.length
-    ? await tx<{ id: string }[]>`
-        select m.user_id as id from membership m join role r on r.id = m.role_id
-        where m.user_id in ${tx(people)} and 'document.read' = any(r.permissions)`
-    : []
-  await notify(
-    tx,
-    tenantId,
-    readers.map((r) => r.id),
-    {
-      kind: 'offer_answered',
-      route: `/dokumente/${documentId}`,
-      ...input,
-    },
-  )
+  const people = await tx<{ id: string; involved: boolean; reads: boolean; office: boolean }[]>`
+    select m.user_id as id, 'document.read' = any(r.permissions) as reads,
+           'document.write' = any(r.permissions) and 'project.read_all' = any(r.permissions) as office,
+           m.user_id = d.created_by or exists (
+             select 1 from project_member pm
+             where pm.project_id = d.project_id and pm.user_id = m.user_id) as involved
+    from document d cross join membership m join role r on r.id = m.role_id
+    where d.id = ${documentId}`
+  const team = people.filter((p) => p.involved && p.reads)
+  const { crew, ...message } = input
+  const tell = (to: { id: string }[], body: string | null) =>
+    notify(
+      tx,
+      tenantId,
+      to.map((p) => p.id),
+      { ...message, kind: 'offer_answered', route: `/dokumente/${documentId}`, body },
+    )
+  await tell(team.length ? team : people.filter((p) => p.office), message.body)
+  if (crew)
+    await tell(
+      people.filter((p) => p.involved && !p.reads),
+      null,
+    )
 }
 
 export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Services) {
@@ -625,6 +625,8 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
     const input = parse(publicOfferAnswerRequest, request.body)
     await rateLimit(services, `offer:ip:${request.ip}`, 60)
     const link = await findLink(services, input.token)
+    // Per link too: every try may decode a picture, whatever makes the answer fail afterwards.
+    await rateLimit(services, `offer:answer:${link.id}`, 10)
     const offer: PublicOffer = await inTenant(services, { ...link, userId: null }, async (tx) => {
       // Locks in the same order as finalizing: a Nachtrag is not decided while an invoice is.
       await lockProjectBilling(tx, link.documentId)
@@ -637,14 +639,15 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
       }
       const accepted = input.decision === 'accepted'
       const smtp = services.config.SMTP_ENABLED
-      const [company] = await tx<{ name: string }[]>`
-        select name from tenant where id = current_tenant_id()`
+      const [company] = await tx<{ name: string; state: string | null }[]>`
+        select name, federal_state as state from tenant where id = current_tenant_id()`
       if (accepted && state.consumer) {
         if (!input.email)
           throw invalid({
             email: 'Bitte angeben: Wir müssen Ihnen den Auftrag per E-Mail bestätigen.',
           })
-        if (!smtp)
+        // Without the Bundesland the Widerrufsfrist could end on a holiday.
+        if (!smtp || !company?.state)
           throw new HttpError(
             409,
             `Die Online-Annahme ist gerade nicht möglich. Bitte wenden Sie sich direkt an ${company?.name}.`,
@@ -652,7 +655,7 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
       }
       const original = await originalOf(tx, link.documentId)
       if (!original) throw new HttpError(410, GONE)
-      // Decoding the image costs memory: only for an answer that will be stored, never for a closed link.
+      // Decoding the image costs memory: only for an answer that can be stored, never for a closed link.
       const signature = accepted ? signatureImage(input.signature) : null
       const decidedAt = new Date(services.now()).toISOString()
       const today = todayOf(tx)
@@ -741,6 +744,7 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
       await tellOffice(tx, link.tenantId, link.documentId, {
         refId: earlier.id,
         title: `Widerruf: ${offerName(doc)}`,
+        crew: doc.type === 'change_order' && !built && !late,
         body: [
           `von ${input.name} am ${timeOf(receivedAt)}`,
           late ? 'nach Ablauf der Widerrufsfrist eingegangen, bitte entscheiden' : null,

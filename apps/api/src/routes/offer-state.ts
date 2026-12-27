@@ -9,6 +9,34 @@ import { ISO, todayIn, todayOf } from './receivable-state.js'
  * does not import them.
  */
 
+/**
+ * SQL for the offer `d`: something finalized rests on it – an Auftragsbestätigung, or an invoice made
+ * from it or with its positions (also through a Lieferschein or a corrected invoice). The billed
+ * positions are followed back to their offers once for all rows; `one` limits that to the project
+ * when only a single offer is looked at.
+ */
+export const builtUponCondition = (tx: Tx, one = false) => tx`(
+  exists (select 1 from document b where b.source_document_id = d.id
+          and b.type in ('order_confirmation', 'invoice') and b.status not in ('draft', 'cancelled')
+          and b.invoice_kind is distinct from 'cancellation')
+  or d.id in (
+    with recursive billed as (
+      select i.source_item_id as id from document_item i join document b on b.id = i.document_id
+      where i.source_item_id is not null and b.type = 'invoice' and b.status not in ('draft', 'cancelled')
+        and b.invoice_kind is distinct from 'cancellation' ${one ? tx`and b.project_id = d.project_id` : tx``}
+      union
+      select s.source_item_id from billed join document_item s on s.id = billed.id
+      where s.source_item_id is not null
+    )
+    select distinct s.document_id from billed join document_item s on s.id = billed.id))`
+
+/** Something finalized rests on the offer: then the office decides what a withdrawal means. */
+export async function builtUpon(tx: Tx, documentId: string): Promise<boolean> {
+  const [row] = await tx<{ built: boolean }[]>`
+    select ${builtUponCondition(tx, true)} as built from document d where d.id = ${documentId}`
+  return row?.built ?? false
+}
+
 /** Why the customer cannot answer this Angebot or Nachtrag (any more); null = still open. */
 export async function offerClosed(tx: Tx, documentId: string): Promise<string | null> {
   const [d] = await tx<
@@ -18,9 +46,7 @@ export async function offerClosed(tx: Tx, documentId: string): Promise<string | 
            -- Only a finished newer version replaces it; a forgotten draft does not.
            exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft') as replaced,
            -- Confirmed, or billed at once (small jobs without an Auftragsbestätigung).
-           exists (select 1 from document o where o.source_document_id = d.id
-                   and o.type in ('order_confirmation', 'invoice')
-                   and o.status not in ('draft', 'cancelled')) as ordered,
+           ${builtUponCondition(tx, true)} as ordered,
            exists (select 1 from offer_response r where r.document_id = d.id) as answered
     from document d where d.id = ${documentId} and d.purged_at is null
       and d.type in ('quote', 'change_order')`
@@ -63,27 +89,6 @@ export async function withdrawnOffer(
       and (d.status = 'rejected'
            or (r.withdrawn_at at time zone 'Europe/Berlin')::date <= r.withdrawal_until)`
   return row ? { number: row.number, on: todayIn(Date.parse(row.at)) } : null
-}
-
-/**
- * Is there something finalized that rests on the accepted offer – an Auftragsbestätigung of the
- * Angebot or an invoice with positions of the Nachtrag? Then the office decides what follows.
- */
-export async function builtUpon(tx: Tx, documentId: string): Promise<boolean> {
-  const [row] = await tx<{ used: boolean }[]>`
-    with recursive billed as (
-      select i.id, i.source_item_id, i.document_id
-      from document_item i join document d on d.id = i.document_id
-      where d.project_id = (select project_id from document where id = ${documentId})
-        and d.type = 'invoice' and d.status not in ('draft', 'cancelled')
-        and d.invoice_kind is distinct from 'cancellation'
-      union
-      select s.id, s.source_item_id, s.document_id from billed b join document_item s on s.id = b.source_item_id
-    )
-    select exists (select 1 from document where source_document_id = ${documentId}
-                   and type = 'order_confirmation' and status not in ('draft', 'cancelled'))
-        or exists (select 1 from billed where document_id = ${documentId}) as used`
-  return row?.used ?? false
 }
 
 /** Link, answer and withdrawal for the document screen (on an AB: those of its Angebot). */

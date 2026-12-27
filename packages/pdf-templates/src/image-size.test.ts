@@ -78,5 +78,9 @@ describe('image size from the header', () => {
     expect(bomb.length).toBeLessThan(100_000)
     expect(withinPixelBudget(bomb)).toBe(false)
     expect(isUsableImage('/x.png', bomb)).toBe(false)
+    // A damaged profile is no danger: such a logo is still printed.
+    const damaged = png(1, 1, Buffer.alloc(3000))
+    damaged.writeUInt8(0xff, damaged.indexOf('icc\0\0', 0, 'latin1') + 5)
+    expect(withinPixelBudget(damaged)).toBe(true)
   })
 })

@@ -410,7 +410,10 @@ export async function invoiceFinalizeCheck(
     with recursive chain as (
       select i.id, i.source_item_id, i.document_id from document_item i where i.document_id = ${doc.id}
       union
-      select s.id, s.source_item_id, s.document_id from chain c join document_item s on s.id = c.source_item_id
+      -- Up to the offer it was made from, not on to an earlier version that was withdrawn.
+      select s.id, s.source_item_id, s.document_id
+      from chain c join document cd on cd.id = c.document_id join document_item s on s.id = c.source_item_id
+      where cd.type not in ('quote', 'change_order')
     )
     select d.number, to_char(r.withdrawn_at at time zone 'Europe/Berlin', 'DD.MM.YYYY') as on
     from offer_response r join document d on d.id = r.document_id

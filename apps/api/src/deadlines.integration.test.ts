@@ -279,16 +279,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Fristenwächter (integration)', () =
     expect((await hints()).some((n) => n.kind === 'defect_due')).toBe(false)
   })
 
-  it('reminds the Projektleitung when the person in charge has left the company', async () => {
-    await worker.post(`/api/v1/projects/${projectId}/defects`, {
-      title: 'Kabel frei',
-      dueOn: '2027-02-10',
-      assigneeUserId: workerId,
-    })
-    expect((await office.delete(`/api/v1/users/${workerId}`)).statusCode).toBe(204)
+  it('reminds the Projektleitung when the person in charge has left the team or the company', async () => {
+    const record = (title: string, dueOn: string) =>
+      worker.post(`/api/v1/projects/${projectId}/defects`, {
+        title,
+        dueOn,
+        assigneeUserId: workerId,
+      })
+    await record('Kabel frei', '2027-02-10')
+    await record('Haken fehlt', '2027-02-20')
+    const due = async () => (await hints()).filter((n) => n.kind === 'defect_due').length
+    day('2027-02-08')
+    expect(await due()).toBe(0)
+    await patchProject({ memberIds: [] })
     day('2027-02-09')
-    expect((await hints()).filter((n) => n.kind === 'defect_due')).toMatchObject([
-      { title: '1 Mangel ist zu beheben' },
-    ])
+    expect(await due()).toBe(1)
+    expect((await office.delete(`/api/v1/users/${workerId}`)).statusCode).toBe(204)
+    day('2027-02-19')
+    expect(await due()).toBe(2)
   })
 })

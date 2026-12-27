@@ -37,7 +37,8 @@ Die Rechtslage wurde per Internetrecherche zusammengetragen, **nicht anwaltlich 
   bleibt stehen, bis es den Widerruf annimmt (eine Rechnung vorher stornieren). Aus einem widerrufenen Angebot entsteht keine Auftragsbestätigung; vor
   einer Rechnung dazu warnt die Prüfung.
 - **Bilder aus dem Internet:** Die Unterschrift wird erst dekodiert, wenn der Link gültig und unbeantwortet
-  ist, mit Grenzen für Pixel und das Farbprofil (ein kleines PNG kann sonst hunderte MB belegen).
+  ist, mit Grenzen für Pixel und das Farbprofil (ein kleines PNG kann sonst hunderte MB belegen) und
+  höchstens zehn Antwortversuchen je Link in 15 Minuten.
 - **Kein Idempotency-Key** auf den öffentlichen Routen (er braucht eine Anmeldung): Eine Wiederholung
   erkennt die gespeicherte Antwort und liefert denselben Stand.
 

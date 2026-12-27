@@ -11,6 +11,7 @@ import {
   type Services,
 } from '../context.js'
 import { parse } from '../http.js'
+import { builtUponCondition } from './offer-state.js'
 import { todayIn } from './receivable-state.js'
 import { listInvoices } from './receivables.js'
 
@@ -23,7 +24,7 @@ import { listInvoices } from './receivables.js'
 
 /** Days before the deadline the reminder starts. */
 const LEAD = { warranty: 30, retention: 14, ownExemption: 60, exemption: 30, defect: 1 } as const
-/** Unanswered offers leave the list this many days after they were sent (still on the Übersicht). */
+/** Unanswered offers leave the list this many days after they were sent. */
 const OFFER_DAYS = 90
 /** The list looks this far ahead. */
 const HORIZON_DAYS = 365
@@ -38,8 +39,8 @@ export const openOfferCondition = (tx: Tx) => tx`
   d.type in ('quote', 'cost_estimate', 'change_order') and d.status in ('finalized', 'sent')
   -- With an Auftragsbestätigung or an invoice it is decided, even when its status was not set.
   and not exists (select 1 from document o where o.source_document_id = d.id
-                  and ((o.type = 'order_confirmation' and o.status <> 'cancelled')
-                       or (o.type = 'invoice' and o.status not in ('draft', 'cancelled'))))
+                  and o.type = 'order_confirmation' and o.status <> 'cancelled')
+  and not ${builtUponCondition(tx)}
   -- Replaced by a finished newer version (P2.12); a forgotten draft does not replace it.
   and not exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft')
   and p.archived_at is null`
@@ -259,7 +260,8 @@ async function defects(tx: Tx, auth: AuthContext, until: string): Promise<Deadli
 /**
  * Mängel this person has to fix, or recorded and gave to nobody of the team: one reminder per
  * project and deadline, not one per defect (an Abnahme can leave dozens with the same date). When
- * that person has left the company, the Projektleitung is reminded instead.
+ * that person can no longer see the project (left the team or the company), the Projektleitung is
+ * reminded instead.
  */
 export async function defectReminders(tx: Tx, auth: AuthContext): Promise<Deadline[]> {
   const rows = await tx<
@@ -278,7 +280,11 @@ export async function defectReminders(tx: Tx, auth: AuthContext): Promise<Deadli
     where d.status = 'open' and d.due_on is not null and p.archived_at is null
       and (coalesce(d.assignee_user_id, d.created_by) = ${auth.userId}
            or (${auth.permissions.has('project.write')} and not exists (
-                 select 1 from membership m where m.user_id = coalesce(d.assignee_user_id, d.created_by))))
+                 select 1 from membership m join role r on r.id = m.role_id
+                 where m.user_id = coalesce(d.assignee_user_id, d.created_by)
+                   and ('project.read_all' = any(r.permissions) or exists (
+                          select 1 from project_member pm
+                          where pm.project_id = d.project_id and pm.user_id = m.user_id)))))
       and ${projectVisibility(tx, auth)}
     group by d.project_id, d.due_on, p.number, p.name`
   return rows.map((r) => ({

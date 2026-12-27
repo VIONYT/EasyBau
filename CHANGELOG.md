@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ## Unveröffentlicht
 
+### Behoben
+- Übersicht und lange Listen laden bei vielen Belegen deutlich schneller: Die App schaltet die JIT-Übersetzung von PostgreSQL für ihre Abfragen ab.
+- Bilder: Ein kleines PNG mit einem riesigen gepackten Farbprofil kann den Speicher des Servers nicht mehr füllen (Logo, Fotos, Unterschriften).
+- Unsichtbare Sonderzeichen, die die Datenbank nicht speichern kann, ergeben eine Meldung am Feld statt Fehler 500.
+
 ### Neu
 - **Online-Annahme von Angeboten und Nachträgen (Migration 0078):** Am fertigen Angebot erstellt **Online-Annahme › Link erstellen** einen Link für den Kunden; er steht auch gleich im Text unter **Per E-Mail senden**. Der Kunde sieht Positionen und Preise ohne Anmeldung, nimmt mit Namen (Unterschrift freiwillig) an oder lehnt ab; das Büro wird sofort benachrichtigt, die Annahmeerklärung liegt als PDF/A beim Angebot. Für **Privatkunden** braucht es die eigene Widerrufsbelehrung (**Einstellungen › Dokumente**) und E-Mail-Versand; sie können auf derselben Seite widerrufen. **Betrieb:** Die Seite muss aus dem Internet erreichbar sein; welche Pfade dafür nötig sind, steht in der Betriebsdokumentation, Abschnitt 5 ([ADR 0015](docs/adr/0015-online-annahme.md)).
 - **Mängelliste (Migration 0076):** Projektbereich **Mängel** mit Foto, Ort, Zuständigen (Projektteam oder Nachunternehmer aus den Kontakten) und Frist, auch ohne Netz. Abschluss in zwei Schritten (behoben melden, Projektleitung prüft) oder in einem, einstellbar unter **Einstellungen › Dokumente**. Liste als PDF, auch nur für einen Nachunternehmer. Mängel aus einem unterschriebenen Abnahmeprotokoll lassen sich übernehmen.

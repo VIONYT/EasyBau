@@ -1,13 +1,23 @@
 import { z } from 'zod'
 
+/** PostgreSQL cannot store U+0000 and a PDF cannot contain U+FFFE/U+FFFF. */
+const printable = (v: string) => !v.includes('\0') && !/[\uFFFE\uFFFF]/.test(v)
+const UNPRINTABLE = 'Enthält ein ungültiges Zeichen.'
+
 /** Trimmed, non-empty text with a maximum length. Empty strings become undefined for optional fields. */
 export const text = (max = 200) =>
-  z.string().trim().min(1, 'Darf nicht leer sein.').max(max, `Höchstens ${max} Zeichen.`)
+  z
+    .string()
+    .trim()
+    .min(1, 'Darf nicht leer sein.')
+    .max(max, `Höchstens ${max} Zeichen.`)
+    .refine(printable, UNPRINTABLE)
 export const optionalText = (max = 200) =>
   z
     .string()
     .trim()
     .max(max, `Höchstens ${max} Zeichen.`)
+    .refine(printable, UNPRINTABLE)
     .transform((v) => (v === '' ? null : v))
     .nullish()
 
