@@ -147,12 +147,22 @@ async function send<T>(path: string, init: RequestInit): Promise<{ data: T; etag
 
 /**
  * Downloads a generated file (export). Errors arrive as Problem Details and are shown
- * instead of being saved as a file.
+ * instead of being saved as a file. With `body` it is a POST (the token of a public link never
+ * belongs into a URL).
  */
-export async function downloadFile(path: string): Promise<void> {
+export async function downloadFile(path: string, body?: unknown): Promise<void> {
   let response: Response
   try {
-    response = await fetch(path, { credentials: 'same-origin' })
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      ...(body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+    })
   } catch {
     throw new ApiError(0, t('common.networkError'))
   }

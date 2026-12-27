@@ -60,12 +60,15 @@ describe('Offline cache', () => {
       '/api/v1/projects/0195f3c4-0000-7000-8000-000000000003/measurable-items?kind=performance',
       SHEET,
       REPORT,
+      '/api/v1/projects/0195f3c4-0000-7000-8000-000000000003/defects',
+      '/api/v1/defects/0195f3c4-0000-7000-8000-000000000004',
       '/api/v1/dashboard/site',
     ]) {
       expect(isCacheable(path), path).toBe(true)
     }
     for (const path of [
       '/api/v1/invoices',
+      '/api/v1/deadlines',
       '/api/v1/dashboard',
       '/api/v1/documents/0195f3c4-0000-7000-8000-000000000003',
       '/api/v1/incoming-invoices',
@@ -182,5 +185,25 @@ describe('Outbox', () => {
     expect(await waiting(db, OWNER)).toHaveLength(1)
     await db.meta.put({ key: 'owner', value: OWNER })
     expect(await flushOutbox(db, OWNER, send)).toMatchObject({ sent: 1 })
+  })
+
+  it('keeps a list local until the last change it shows is sent', async () => {
+    const list = '/api/v1/projects/0195f3c4-0000-7000-8000-000000000003/defects'
+    const first = '/api/v1/defects/0195f3c4-0000-7000-8000-000000000005'
+    const second = '/api/v1/defects/0195f3c4-0000-7000-8000-000000000006'
+    await db.outbox.add(entry({ resource: first, views: [list] }))
+    await db.outbox.add(entry({ resource: second, views: [list] }))
+    expect(await pendingFor(db, OWNER, list)).toBe(true)
+    expect(await pendingFor(db, 'user-2:tenant-1', list)).toBe(false)
+    // The network breaks after the first one: the second is not on the server yet.
+    let sent = 0
+    await flushOutbox(db, OWNER, async () => {
+      sent += 1
+      if (sent > 1) throw new TypeError('offline')
+      return json(201, { id: 'x' })
+    })
+    expect(await pendingFor(db, OWNER, list)).toBe(true)
+    await flushOutbox(db, OWNER, async () => json(201, { id: 'y' }))
+    expect(await pendingFor(db, OWNER, list)).toBe(false)
   })
 })

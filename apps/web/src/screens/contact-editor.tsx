@@ -123,6 +123,7 @@ export function ContactEditor({
           vatId: nullable(data, 'vatId'),
           buyerReference: nullable(data, 'buyerReference'),
           creditorNumber: nullable(data, 'creditorNumber'),
+          exemptionValidUntil: nullable(data, 'exemptionValidUntil'),
           einvoiceEmail: nullable(data, 'einvoiceEmail'),
           einvoiceFormat: nullable(data, 'einvoiceFormat'),
           channels: channels.filter((c) => c.value.trim()),
@@ -522,6 +523,14 @@ export function ContactEditor({
             hint={t('contacts.vatIdHint')}
             defaultValue={c.vatId ?? ''}
             error={form.fieldErrors.vatId}
+          />
+          <Field
+            label={t('contacts.exemption')}
+            name="exemptionValidUntil"
+            type="date"
+            hint={t('contacts.exemptionHint')}
+            defaultValue={c.exemptionValidUntil ?? ''}
+            error={form.fieldErrors.exemptionValidUntil}
           />
 
           <h3>{t('contacts.einvoice')}</h3>

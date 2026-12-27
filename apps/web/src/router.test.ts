@@ -18,4 +18,14 @@ describe('router', () => {
     expect(parseRoute('/zeiten')).toEqual({ view: 'time' })
     expect(pathOf({ view: 'time' })).toBe('/zeiten')
   })
+
+  it('opens Mängel and Fristen, also from a notification', () => {
+    const list = { view: 'project', id: ID, section: 'defects' } as const
+    expect(parseRoute(`/projekte/${ID}/maengel`)).toEqual(list)
+    expect(pathOf(list)).toBe(`/projekte/${ID}/maengel`)
+    expect(parseRoute(`/maengel/${ID}`)).toEqual({ view: 'defect', id: ID })
+    expect(pathOf({ view: 'defect', id: ID })).toBe(`/maengel/${ID}`)
+    expect(parseRoute('/fristen')).toEqual({ view: 'deadlines' })
+    expect(pathOf({ view: 'deadlines' })).toBe('/fristen')
+  })
 })

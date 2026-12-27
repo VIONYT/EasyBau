@@ -7,6 +7,7 @@ import { EmailChangeScreen, EmailVerifyScreen, PasswordResetScreen } from './scr
 import { LoginScreen, SetupScreen } from './screens/auth'
 import { InvitationScreen } from './screens/invitation'
 import { OIDC_CALLBACK_PATH, OidcCallbackScreen } from './screens/oidc'
+import { PUBLIC_OFFER_PATH, PublicOfferScreen } from './screens/public-offer'
 import { Workspace } from './screens/workspace'
 
 type State =
@@ -21,8 +22,13 @@ type State =
   | { screen: 'emailChange' }
   | { screen: 'oidcCallback' }
 
-/** Start: setup required? → Ersteinrichtung; session valid? → workspace; otherwise login. */
+/** The customer's page has no session, no app data and no setup: it is its own small app. */
 export function App() {
+  return window.location.pathname === PUBLIC_OFFER_PATH ? <PublicOfferScreen /> : <OfficeApp />
+}
+
+/** Start: setup required? → Ersteinrichtung; session valid? → workspace; otherwise login. */
+function OfficeApp() {
   const [state, setState] = useState<State>({ screen: 'loading' })
   const [appName, setAppName] = useState('EasyBau')
   const [oidcName, setOidcName] = useState<string | null>(null)

@@ -13,7 +13,8 @@ import { ApiError, api, apiWithEtag, mutate } from '../api'
 import { formatDateTime, formatInputNumber } from '../format'
 import { FormError } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
-import { useOnline, useWaitingPhoto } from '../offline/client'
+import { useOnline } from '../offline/client'
+import { PhotoPanel } from '../photos'
 import type { Navigate } from '../router'
 import {
   initialChoice,
@@ -25,8 +26,6 @@ import {
 } from '../signature'
 
 type Data = Record<string, Record<string, unknown>>
-/** A photo taken offline that waits in the outbox (ADR 0010). */
-type LocalPhoto = ReportDetail['photos'][number] & { pending?: boolean }
 const reportPath = (id: string) => `/api/v1/reports/${id}`
 type Row = Record<string, string | null | undefined>
 
@@ -234,6 +233,16 @@ export function ReportScreen({ me, id, navigate }: { me: Me; id: string; navigat
     try {
       await api('DELETE', `/api/v1/reports/${report.id}`)
       back()
+    } catch (err) {
+      setError((err as ApiError).message)
+    }
+  }
+  // Abnahmeprotokoll: its Mängel go into the list of the project, once (the server checks).
+  const takeOverDefects = async () => {
+    setError(null)
+    try {
+      await api('POST', `${reportPath(report.id)}/defects`)
+      navigate({ view: 'project', id: report.project.id, section: 'defects' })
     } catch (err) {
       setError((err as ApiError).message)
     }
@@ -459,8 +468,27 @@ export function ReportScreen({ me, id, navigate }: { me: Me; id: string; navigat
             ))
         : null}
 
+      {online &&
+      report.status === 'signed' &&
+      me.permissions.includes('report.write') &&
+      (data.defects as { text?: string } | undefined)?.text?.trim() ? (
+        <div className="panel">
+          <h2>{t('def.title')}</h2>
+          <p className="hint">{t('def.takeOverHint')}</p>
+          <Button type="button" variant="ghost" disabled={busy} onClick={takeOverDefects}>
+            {t('def.takeOver')}
+          </Button>
+        </div>
+      ) : null}
+
       {sections.some((s) => s.type === 'photos') ? (
-        <Photos report={report} editable={editable} apply={applyPhotos} setError={setError} />
+        <PhotoPanel
+          record={report}
+          resource={reportPath(report.id)}
+          editable={editable}
+          apply={applyPhotos}
+          setError={setError}
+        />
       ) : null}
 
       {error || errorList.length ? (
@@ -858,150 +886,6 @@ function Equipment({ section, value, set }: SectionProps) {
         {t('d.row.add')}
       </Button>
     </fieldset>
-  )
-}
-
-// ---- Photos -----------------------------------------------------------------------------------
-
-function Photos({
-  report,
-  editable,
-  apply,
-  setError,
-}: {
-  report: ReportDetail
-  editable: boolean
-  apply: (r: { data: ReportDetail; etag: string | null }) => void
-  setError: (message: string | null) => void
-}) {
-  const [uploading, setUploading] = useState(false)
-  const online = useOnline()
-  const add = async (selected: FileList | null) => {
-    // Copy first: the FileList is emptied when the input is reset right after this call.
-    const files = selected ? [...selected] : []
-    if (!files.length) return
-    setUploading(true)
-    setError(null)
-    try {
-      // Straight into the report (stored in the Ablage, folder „Fotos“); offline into the outbox.
-      let latest: { data: ReportDetail; etag: string | null } | null = null
-      for (const file of files) {
-        const filename = file.name || 'Foto.jpg'
-        latest = await mutate<ReportDetail>({
-          method: 'POST',
-          path: `${reportPath(report.id)}/photos/upload?${new URLSearchParams({ filename })}`,
-          blob: file,
-          resource: reportPath(report.id),
-          label: `${t('d.photo')}: ${filename}`,
-          optimistic: (current) => {
-            const base = current ?? report
-            const photo: LocalPhoto = {
-              fileId: `local-${crypto.randomUUID()}`,
-              filename,
-              caption: null,
-              isEvidence: false,
-              pending: true,
-            }
-            return { ...base, photos: [...base.photos, photo], photoCount: base.photoCount + 1 }
-          },
-        })
-      }
-      if (latest) apply(latest)
-    } catch (err) {
-      setError((err as ApiError).message)
-    } finally {
-      setUploading(false)
-    }
-  }
-  const remove = async (fileId: string) => {
-    try {
-      apply(
-        await apiWithEtag<ReportDetail>('DELETE', `/api/v1/reports/${report.id}/photos/${fileId}`),
-      )
-    } catch (err) {
-      setError((err as ApiError).message)
-    }
-  }
-  return (
-    <div className="panel">
-      <h2>{t('d.section.photos')}</h2>
-      {report.photos.length ? (
-        <ul className="file-grid">
-          {report.photos.map((p) =>
-            (p as LocalPhoto).pending ? (
-              <WaitingPhoto key={p.fileId} reportId={report.id} filename={p.filename} />
-            ) : (
-              <li key={p.fileId} className="file-card">
-                <a
-                  className="file-preview"
-                  href={`/api/v1/files/${p.fileId}/content`}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <img
-                    src={`/api/v1/files/${p.fileId}/content`}
-                    alt={p.caption ?? p.filename}
-                    loading="lazy"
-                  />
-                </a>
-                <span className="file-info">{p.caption ?? p.filename}</span>
-                {editable && online ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    width="natural"
-                    size="small"
-                    danger
-                    onClick={() => remove(p.fileId)}
-                  >
-                    {t('d.photo.remove')}
-                  </Button>
-                ) : null}
-              </li>
-            ),
-          )}
-        </ul>
-      ) : null}
-      {editable ? (
-        <label
-          className={buttonClass({ variant: 'ghost', width: 'natural', className: 'file-button' })}
-        >
-          {uploading ? t('d.photo.uploading') : t('d.photo.add')}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            className="visually-hidden"
-            disabled={uploading}
-            onChange={(e) => {
-              add(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-      ) : null}
-    </div>
-  )
-}
-
-/** A photo still waiting in the outbox: shown from the device until it is transferred. */
-function WaitingPhoto({ reportId, filename }: { reportId: string; filename: string }) {
-  const url = useWaitingPhoto(reportPath(reportId), filename)
-  return (
-    <li className="file-card">
-      {url ? (
-        <span className="file-preview">
-          <img src={url} alt={filename} />
-        </span>
-      ) : (
-        <span className="file-preview file-kind">{t('d.photo')}</span>
-      )}
-      <span className="file-info">
-        {filename}
-        <span className="not-synced block">{t('off.notSynced')}</span>
-      </span>
-    </li>
   )
 }
 

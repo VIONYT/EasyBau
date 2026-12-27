@@ -13,6 +13,8 @@ import { Catalog } from './catalog'
 import { ContactEditor } from './contact-editor'
 import { ContactImport } from './contact-import'
 import { Dashboard } from './dashboard'
+import { DeadlinesScreen } from './deadlines'
+import { DefectScreen } from './defects'
 import { DocumentScreen } from './document'
 import { IncomingInvoiceScreen, IncomingInvoices } from './incoming'
 import { Invoices } from './invoices'
@@ -69,12 +71,13 @@ export function Workspace({
   const current: Route = locked ? { view: 'security' } : route
   const notifications = useNotifications()
   const activeTab: Tab | null =
-    current.view === 'search' || current.view === 'notifications'
+    current.view === 'search' || current.view === 'notifications' || current.view === 'deadlines'
       ? null
       : current.view === 'project' ||
           current.view === 'document' ||
           current.view === 'measurement' ||
           current.view === 'report' ||
+          current.view === 'defect' ||
           current.view === 'print'
         ? 'projects'
         : current.view === 'incomingInvoice'
@@ -145,6 +148,7 @@ export function Workspace({
       : current.view === 'document' ||
           current.view === 'measurement' ||
           current.view === 'report' ||
+          current.view === 'defect' ||
           current.view === 'print' ||
           current.view === 'incomingInvoice'
         ? `${current.view}-${current.id}`
@@ -222,6 +226,7 @@ export function Workspace({
             navigate={(path) => navigate(parseRoute(path))}
           />
         ) : null}
+        {current.view === 'deadlines' ? <DeadlinesScreen navigate={navigate} /> : null}
         {current.view === 'projects' ? <Projects me={me} navigate={navigate} /> : null}
         {current.view === 'schedule' ? <Schedule me={me} navigate={navigate} /> : null}
         {current.view === 'time' ? <TimeScreen me={me} /> : null}
@@ -237,6 +242,9 @@ export function Workspace({
         {current.view === 'print' ? <PrintScreen id={current.id} navigate={navigate} /> : null}
         {current.view === 'report' ? (
           <ReportScreen me={me} id={current.id} navigate={navigate} />
+        ) : null}
+        {current.view === 'defect' ? (
+          <DefectScreen me={me} id={current.id} navigate={navigate} />
         ) : null}
         {current.view === 'catalog' ? <Catalog me={me} itemId={current.id} /> : null}
         {current.view === 'settings' ? <Settings me={me} initial={current.section} /> : null}

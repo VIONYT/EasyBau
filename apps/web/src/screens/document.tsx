@@ -45,6 +45,7 @@ import { DocumentEmailPanel } from './document-email'
 import { documentLabel, StatusChip } from './documents'
 import { DunningPanel } from './dunning'
 import { EvidencePanel } from './evidence'
+import { OfferPanel } from './offer-panel'
 import {
   ImageCaptionForm,
   ImagePositionForm,
@@ -71,6 +72,8 @@ export function DocumentScreen({ me, id, navigate }: { me: Me; id: string; navig
   const [error, setError] = useState<string | null>(null)
   const [units, setUnits] = useState<UnitSummary[]>([])
   const [rates, setRates] = useState<TaxRateSummary[]>([])
+  // Link of the Online-Annahme just made: shown once and taken into the e-mail text.
+  const [offerUrl, setOfferUrl] = useState<string | null>(null)
 
   const apply: Apply = useCallback(({ data, etag: tag }) => {
     setDoc(data)
@@ -202,9 +205,16 @@ export function DocumentScreen({ me, id, navigate }: { me: Me; id: string; navig
         apply={apply}
         navigate={navigate}
       />
+      <OfferPanel
+        doc={doc}
+        canWrite={me.permissions.includes('document.write')}
+        apply={apply}
+        onLink={setOfferUrl}
+      />
       {doc.finalizedAt && !doc.purgedAt ? (
         <DocumentEmailPanel
           doc={doc}
+          offerUrl={offerUrl}
           canWrite={me.permissions.includes('document.write')}
           onSent={() =>
             apiWithEtag<Doc>('GET', `/api/v1/documents/${id}`)

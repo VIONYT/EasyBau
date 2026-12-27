@@ -12,6 +12,7 @@ import { formatCents, formatDateTime } from '../format'
 import { FormError } from '../forms'
 import { type TextKey, t, tf, tn } from '../i18n'
 import type { Navigate } from '../router'
+import { DeadlinesTile } from './deadlines'
 import { ProjectStatusSelect, StatusBadge, useStatuses } from './projects'
 
 const HIDE_KEY = 'easybau.dashboard.hideAmounts'
@@ -143,6 +144,7 @@ export function Dashboard({ me, navigate }: { me: Me; navigate: Navigate }) {
               </p>
             </section>
           ) : null}
+          {siteOnly ? null : <DeadlinesTile navigate={navigate} hideAmounts={hide} />}
           {data.incomingReviewCount !== null ? (
             <section className="panel" aria-labelledby={`${id}-in`}>
               <h2 id={`${id}-in`}>{t('dash.incoming')}</h2>

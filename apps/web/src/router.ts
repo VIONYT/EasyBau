@@ -5,6 +5,7 @@ export type Route =
   | { view: 'dashboard' }
   | { view: 'search'; q: string }
   | { view: 'notifications' }
+  | { view: 'deadlines' }
   | { view: 'projects' }
   | { view: 'schedule' }
   | { view: 'time' }
@@ -22,6 +23,7 @@ export type Route =
   | { view: 'print'; id: string }
   | { view: 'measurement'; id: string }
   | { view: 'report'; id: string }
+  | { view: 'defect'; id: string }
 
 export type ProjectSection =
   | 'overview'
@@ -29,6 +31,7 @@ export type ProjectSection =
   | 'measurements'
   | 'diary'
   | 'reports'
+  | 'defects'
   | 'files'
 
 const UUID = '[0-9a-f-]{36}'
@@ -37,12 +40,13 @@ const SECTIONS = {
   aufmass: 'measurements',
   bautagebuch: 'diary',
   berichte: 'reports',
+  maengel: 'defects',
   ablage: 'files',
 } as const
 
 export function parseRoute(path: string, search = ''): Route {
   const project = new RegExp(
-    `^/projekte/(${UUID})(?:/(dokumente|aufmass|bautagebuch|berichte|ablage))?/?$`,
+    `^/projekte/(${UUID})(?:/(dokumente|aufmass|bautagebuch|berichte|maengel|ablage))?/?$`,
   ).exec(path)
   if (project) {
     const section = project[2] as keyof typeof SECTIONS | undefined
@@ -63,6 +67,8 @@ export function parseRoute(path: string, search = ''): Route {
   if (path.startsWith('/eingangsrechnungen')) return { view: 'incoming' }
   const report = new RegExp(`^/berichte/(${UUID})/?$`).exec(path)
   if (report) return { view: 'report', id: report[1] as string }
+  const defect = new RegExp(`^/maengel/(${UUID})/?$`).exec(path)
+  if (defect) return { view: 'defect', id: defect[1] as string }
   const catalogItem = new RegExp(`^/stammdaten/(${UUID})/?$`).exec(path)
   if (catalogItem) return { view: 'catalog', id: catalogItem[1] as string }
   if (path.startsWith('/stammdaten')) return { view: 'catalog' }
@@ -70,6 +76,7 @@ export function parseRoute(path: string, search = ''): Route {
   if (path.startsWith('/plantafel')) return { view: 'schedule' }
   if (path.startsWith('/zeiten')) return { view: 'time' }
   if (path.startsWith('/benachrichtigungen')) return { view: 'notifications' }
+  if (path.startsWith('/fristen')) return { view: 'deadlines' }
   if (path.startsWith('/suche')) {
     return { view: 'search', q: new URLSearchParams(search).get('q') ?? '' }
   }
@@ -99,6 +106,8 @@ export function pathOf(route: Route): string {
       return '/zeiten'
     case 'notifications':
       return '/benachrichtigungen'
+    case 'deadlines':
+      return '/fristen'
     case 'search':
       return `/suche?q=${encodeURIComponent(route.q)}`
     case 'contacts':
@@ -128,6 +137,7 @@ export function pathOf(route: Route): string {
         measurements: '/aufmass',
         diary: '/bautagebuch',
         reports: '/berichte',
+        defects: '/maengel',
         files: '/ablage',
       }
       return `/projekte/${route.id}${segment[route.section]}`
@@ -140,6 +150,8 @@ export function pathOf(route: Route): string {
       return `/aufmass/${route.id}`
     case 'report':
       return `/berichte/${route.id}`
+    case 'defect':
+      return `/maengel/${route.id}`
   }
 }
 

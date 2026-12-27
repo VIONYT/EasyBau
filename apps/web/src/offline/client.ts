@@ -184,6 +184,7 @@ export async function queueChange<T>(
     ...(change.blob ? { blob: change.blob } : {}),
     idempotencyKey,
     resource: change.resource,
+    ...(change.alsoUpdate?.length ? { views: change.alsoUpdate.map((v) => v.resource) } : {}),
     label: change.label,
     createdAt: Date.now(),
     status: 'pending',

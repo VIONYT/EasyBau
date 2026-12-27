@@ -254,6 +254,7 @@ const COMPANY_FIELDS: { key: keyof Company; label: TextKey; group: 'base' | 'leg
   { key: 'website', label: 's.c.website', group: 'base' },
   { key: 'vatId', label: 's.c.vatId', group: 'legal' },
   { key: 'taxNumber', label: 's.c.taxNumber', group: 'legal' },
+  { key: 'exemptionValidUntil', label: 's.c.exemption', group: 'legal' },
   { key: 'registerCourt', label: 's.c.registerCourt', group: 'legal' },
   { key: 'registerNumber', label: 's.c.registerNumber', group: 'legal' },
   { key: 'managerTitle', label: 's.c.managerTitle', group: 'legal' },
@@ -282,6 +283,9 @@ function CompanySettings({ canEdit }: { canEdit: boolean }) {
         value={(data[key] as string | null) ?? ''}
         onChange={(v) => setData({ ...data, [key]: v })}
         {...(key === 'iban' ? { hint: t('s.c.ibanHint') } : {})}
+        {...(key === 'exemptionValidUntil'
+          ? { hint: t('s.c.exemptionHint'), type: 'date' as const }
+          : {})}
       />
     )
   const submit = () =>
@@ -1698,6 +1702,8 @@ function DocumentDefaultsForm() {
           fileNamePattern: data.fileNamePattern,
           attachments: data.attachments,
           retiredAttachments: data.retiredAttachments,
+          defectTwoStep: data.defectTwoStep,
+          withdrawalNotice: data.withdrawalNotice,
         }),
       ),
     )
@@ -1737,6 +1743,8 @@ function DocumentDefaultsForm() {
         fileNamePattern: data.fileNamePattern,
         attachments: data.attachments,
         retiredAttachments: data.retiredAttachments,
+        defectTwoStep: data.defectTwoStep,
+        withdrawalNotice: data.withdrawalNotice ?? null,
       })
     })
   const saveButton = (
@@ -1778,6 +1786,35 @@ function DocumentDefaultsForm() {
           ))}
         </fieldset>
         <p className="hint">{t('sd.progressHint')}</p>
+      </Panel>
+      <Panel title={t('sd.defects')}>
+        <fieldset className="plain">
+          <legend className="sr-only">{t('sd.defects')}</legend>
+          {([true, false] as const).map((twoStep) => (
+            <label key={String(twoStep)} className="check">
+              <input
+                type="radio"
+                name="defectTwoStep"
+                checked={data.defectTwoStep === twoStep}
+                onChange={() => setData({ ...data, defectTwoStep: twoStep })}
+              />
+              {t(twoStep ? 'sd.defectsTwo' : 'sd.defectsOne')}
+            </label>
+          ))}
+        </fieldset>
+      </Panel>
+      <Panel title={t('sd.withdrawal')}>
+        <p className="hint">{t('sd.withdrawalHint')}</p>
+        <div className="field">
+          <label htmlFor="withdrawal-notice">{t('sd.withdrawalNotice')}</label>
+          <textarea
+            id="withdrawal-notice"
+            rows={10}
+            maxLength={10_000}
+            value={data.withdrawalNotice ?? ''}
+            onChange={(e) => setData({ ...data, withdrawalNotice: e.target.value })}
+          />
+        </div>
       </Panel>
       <Panel title={t('sd.fileNames')}>
         <Input

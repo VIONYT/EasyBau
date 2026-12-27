@@ -1,3 +1,4 @@
+import { addYears } from '@easybau/domain'
 import type {
   ContactDetail,
   ContactSummary,
@@ -364,6 +365,80 @@ export function StatusBadge({ status }: { status: { label: string; color: string
   )
 }
 
+interface Warranty {
+  acceptedOn: string
+  warrantyUntil: string
+  retentionDueOn: string
+}
+
+/**
+ * Abnahme, Gewährleistung and Einbehalt (Fristenwächter). The buttons only fill in the usual periods
+ * – VOB/B § 13 Abs. 4 and § 17 Abs. 8 Nr. 2, BGB § 634a; the contract decides, so all stay editable.
+ */
+function WarrantyFields({
+  value: w,
+  onChange,
+  errors,
+}: {
+  value: Warranty
+  onChange: (value: Warranty) => void
+  errors: Record<string, string>
+}) {
+  const id = useId()
+  const field = (key: keyof Warranty) => (
+    <div className="field">
+      <label htmlFor={`${id}-${key}`}>{t(`projects.${key}`)}</label>
+      <input
+        id={`${id}-${key}`}
+        type="date"
+        value={w[key]}
+        aria-invalid={errors[key] ? true : undefined}
+        onChange={(e) => onChange({ ...w, [key]: e.target.value })}
+      />
+      {errors[key] ? <p className="field-error">{errors[key]}</p> : null}
+    </div>
+  )
+  const fill = (warrantyYears: number, retentionYears: number) =>
+    onChange({
+      ...w,
+      warrantyUntil: addYears(w.acceptedOn, warrantyYears),
+      retentionDueOn: addYears(w.acceptedOn, retentionYears),
+    })
+  return (
+    <fieldset>
+      <legend>{t('projects.warranty')}</legend>
+      {field('acceptedOn')}
+      {w.acceptedOn ? (
+        <div className="button-row">
+          <Button
+            type="button"
+            variant="ghost"
+            width="natural"
+            size="small"
+            onClick={() => fill(4, 2)}
+          >
+            {t('projects.warranty.vob')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            width="natural"
+            size="small"
+            onClick={() => fill(5, 5)}
+          >
+            {t('projects.warranty.bgb')}
+          </Button>
+        </div>
+      ) : null}
+      <div className="row">
+        {field('warrantyUntil')}
+        {field('retentionDueOn')}
+      </div>
+      <p className="hint">{t('projects.warrantyHint')}</p>
+    </fieldset>
+  )
+}
+
 /** Create or edit a project (DESIGN.md §2 Projekte). */
 export function ProjectForm({
   project,
@@ -385,6 +460,11 @@ export function ProjectForm({
     lon: project?.site.lon?.toString().replace('.', ',') ?? '',
   })
   const [addressError, setAddressError] = useState<string | null>(null)
+  const [warranty, setWarranty] = useState({
+    acceptedOn: project?.acceptedOn ?? '',
+    warrantyUntil: project?.warrantyUntil ?? '',
+    retentionDueOn: project?.retentionDueOn ?? '',
+  })
 
   useEffect(() => {
     api<Page<ContactSummary>>('GET', '/api/v1/contacts?limit=100')
@@ -441,6 +521,13 @@ export function ProjectForm({
       customerId: customerId || null,
       startDate: optional(data, 'startDate') ?? null,
       endDate: optional(data, 'endDate') ?? null,
+      ...(project
+        ? {
+            acceptedOn: warranty.acceptedOn || null,
+            warrantyUntil: warranty.warrantyUntil || null,
+            retentionDueOn: warranty.retentionDueOn || null,
+          }
+        : {}),
       site: {
         street: site.street,
         postalCode: site.postalCode,
@@ -568,6 +655,9 @@ export function ProjectForm({
           error={form.fieldErrors.endDate}
         />
       </div>
+      {project ? (
+        <WarrantyFields value={warranty} onChange={setWarranty} errors={form.fieldErrors} />
+      ) : null}
       <details className="more" open={Boolean(project)}>
         <summary>{t('projects.more')}</summary>
         {statuses.length ? (

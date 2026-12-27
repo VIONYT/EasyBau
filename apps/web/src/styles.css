@@ -572,6 +572,12 @@ a.button {
   border: 1px solid currentColor;
 }
 
+/* A status or date beside a long title keeps its width; the title wraps. */
+.doc-line > .chip {
+  flex: none;
+  white-space: nowrap;
+}
+
 .chip--draft {
   color: var(--color-muted);
 }
@@ -2782,4 +2788,48 @@ b {
   background: var(--color-muted);
   border-left-color: var(--color-muted);
   font-style: italic;
+}
+
+/* Online-Annahme: the customer's page (no app frame), read on phones first. */
+.public-offer {
+  align-items: start;
+}
+
+.public-offer .card {
+  max-width: 42rem;
+}
+
+.public-offer .list-row {
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.public-offer__totals {
+  margin-block: var(--space-3) var(--space-4);
+}
+
+.public-offer__totals dd {
+  text-align: right;
+}
+
+.public-offer__contact {
+  margin-top: var(--space-6);
+}
+
+.defect-filters {
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+@media print {
+  .public-offer button {
+    display: none;
+  }
+}
+
+/* Long consent text: the box belongs to the first line. */
+.public-offer .check {
+  align-items: start;
+  margin-block: var(--space-4);
 }

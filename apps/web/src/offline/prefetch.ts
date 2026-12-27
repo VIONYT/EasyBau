@@ -1,4 +1,4 @@
-import type { MeasurementSheetSummary, ReportSummary } from '@easybau/schemas'
+import type { DefectList, MeasurementSheetSummary, ReportSummary } from '@easybau/schemas'
 import { api } from '../api'
 
 /**
@@ -10,9 +10,10 @@ export async function prepareProjectOffline(projectId: string): Promise<number> 
   const base = `/api/v1/projects/${projectId}`
   // All reports of the project (Bautagebuch and the other templates; one list, filtered on screen).
   const reportsPath = `${base}/reports`
-  const [sheets, reports] = await Promise.all([
+  const [sheets, reports, defects] = await Promise.all([
     api<MeasurementSheetSummary[]>('GET', `${base}/measurement-sheets`),
     api<ReportSummary[]>('GET', reportsPath),
+    api<DefectList>('GET', `${base}/defects`),
     api('GET', '/api/v1/auth/me'),
     api('GET', '/api/v1/projects?q='),
     api('GET', base),
@@ -23,10 +24,12 @@ export async function prepareProjectOffline(projectId: string): Promise<number> 
   ])
   const kinds = [...new Set(sheets.map((s) => s.kind))]
   const recent = reports.slice(0, 30)
+  const open = defects.items.filter((d) => d.status !== 'done')
   await Promise.all([
     ...sheets.map((s) => api('GET', `/api/v1/measurement-sheets/${s.id}`)),
     ...kinds.map((kind) => api('GET', `${base}/measurable-items?kind=${kind}`)),
     ...recent.map((r) => api('GET', `/api/v1/reports/${r.id}`)),
+    ...open.map((d) => api('GET', `/api/v1/defects/${d.id}`)),
   ])
-  return 9 + sheets.length + kinds.length + recent.length
+  return 10 + sheets.length + kinds.length + recent.length + open.length
 }

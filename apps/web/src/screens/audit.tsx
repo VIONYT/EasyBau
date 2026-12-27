@@ -30,6 +30,8 @@ const ENTITIES = [
   'measurement_sheet',
   'measurement_line',
   'report',
+  'defect',
+  'offer_response',
   'file',
   'catalog_item',
   'letterhead',

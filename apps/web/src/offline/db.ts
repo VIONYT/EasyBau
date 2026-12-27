@@ -30,6 +30,8 @@ export interface OutboxEntry {
   idempotencyKey: string
   /** Cached resource the answer replaces, e.g. /api/v1/measurement-sheets/<id>. */
   resource: string
+  /** Further cached views that already show the change (lists): kept local until it is sent. */
+  views?: string[]
   /** For the person: what is waiting, e.g. „Aufmaßzeile 4,25*2,6“. */
   label: string
   createdAt: number

@@ -12,16 +12,28 @@ const list = (text: string) =>
     .map((v) => v.trim())
     .filter(Boolean)
 
+/** Puts the link before the closing („Mit freundlichen Grüßen“), replacing an earlier one. */
+export function withOfferLink(text: string, url: string): string {
+  const paragraph = `${t('offer.mailLine')}\n${url}`
+  const paragraphs = text.split('\n\n').filter((p) => !p.startsWith(t('offer.mailLine')))
+  const closing = paragraphs.findIndex((p) => p.startsWith('Mit freundlichen Grüßen'))
+  paragraphs.splice(closing === -1 ? paragraphs.length : closing, 0, paragraph)
+  return paragraphs.join('\n\n')
+}
+
 /**
  * „Per E-Mail senden“ (P2.1): prefilled from the templates, the archived original (for invoices
  * the ZUGFeRD PDF, optionally the XRechnung) as attachment, history with delivery status.
  */
 export function DocumentEmailPanel({
   doc,
+  offerUrl,
   canWrite,
   onSent,
 }: {
   doc: DocumentDetail
+  /** Online-Annahme: a link made just now goes into the text (visible, so it can be edited). */
+  offerUrl: string | null
   canWrite: boolean
   onSent: () => void
 }) {
@@ -64,6 +76,13 @@ export function DocumentEmailPanel({
       .catch((err: ApiError) => setError(err.message))
   }, [doc.id])
   useEffect(load, [load])
+  const loaded = draft !== null
+  useEffect(() => {
+    if (!loaded || !offerUrl) return
+    setForm((f) =>
+      f.text.includes(offerUrl) ? f : { ...f, text: withOfferLink(f.text, offerUrl) },
+    )
+  }, [loaded, offerUrl])
 
   if (!draft) return error ? <FormError>{error}</FormError> : null
   const send = async () => {

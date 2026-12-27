@@ -2,11 +2,13 @@ import type { Me, ProjectDetail } from '@easybau/schemas'
 import { Button } from '@easybau/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { type ApiError, apiWithEtag } from '../api'
+import { formatDateTime } from '../format'
 import { FormError } from '../forms'
 import { t, tf } from '../i18n'
 import { prepareProjectOffline } from '../offline/prefetch'
 import type { Navigate, ProjectSection } from '../router'
 import { ContractPanel } from './contract'
+import { ProjectDefects } from './defects'
 import { ProjectDiary, ProjectReports } from './diary'
 import { ProjectDocuments } from './documents'
 import { ProjectFiles } from './files'
@@ -87,6 +89,7 @@ export function ProjectScreen({
     { key: 'measurements', label: t('m.title'), visible: true },
     { key: 'diary', label: t('d.title'), visible: true },
     { key: 'reports', label: t('rep.title'), visible: true },
+    { key: 'defects', label: t('def.title'), visible: true },
     { key: 'files', label: t('files.title'), visible: true },
   ]
   const site = [
@@ -205,6 +208,25 @@ export function ProjectScreen({
             <h2>{t('projects.members')}</h2>
             <p>{project.members.map((m) => m.displayName).join(', ') || t('common.none')}</p>
           </div>
+          {project.acceptedOn || project.warrantyUntil || project.retentionDueOn ? (
+            <div className="tile">
+              <h2>{t('projects.warranty')}</h2>
+              <dl className="facts">
+                <dt>{t('projects.acceptedOn')}</dt>
+                <dd>{formatDateTime(project.acceptedOn, 'date') || t('common.none')}</dd>
+                <dt>{t('projects.warrantyUntil')}</dt>
+                <dd>
+                  {formatDateTime(project.warrantyUntil, 'date') || t('projects.warrantyMissing')}
+                </dd>
+                {project.retentionDueOn ? (
+                  <>
+                    <dt>{t('projects.retentionDueOn')}</dt>
+                    <dd>{formatDateTime(project.retentionDueOn, 'date')}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </div>
+          ) : null}
           {project.description ? (
             <div className="tile wide">
               <h2>{t('projects.description')}</h2>
@@ -247,6 +269,9 @@ export function ProjectScreen({
           archived={project.archived}
           navigate={navigate}
         />
+      ) : null}
+      {section === 'defects' ? (
+        <ProjectDefects me={me} project={project} navigate={navigate} />
       ) : null}
       {section === 'files' ? <ProjectFiles me={me} projectId={project.id} /> : null}
     </section>

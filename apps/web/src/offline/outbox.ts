@@ -26,9 +26,10 @@ const CACHEABLE = [
   /^\/api\/v1\/report-templates$/,
   /^\/api\/v1\/projects(\?.*)?$/,
   /^\/api\/v1\/projects\/[0-9a-f-]{36}$/,
-  /^\/api\/v1\/projects\/[0-9a-f-]{36}\/(measurement-sheets|measurable-items|reports|folders|time-positions)(\?.*)?$/,
+  /^\/api\/v1\/projects\/[0-9a-f-]{36}\/(measurement-sheets|measurable-items|reports|folders|time-positions|defects)(\?.*)?$/,
   /^\/api\/v1\/measurement-sheets\/[0-9a-f-]{36}$/,
   /^\/api\/v1\/reports\/[0-9a-f-]{36}$/,
+  /^\/api\/v1\/defects\/[0-9a-f-]{36}$/,
   // Zeiterfassung offline (hours, no amounts) with the team and the Plantafel of the day.
   /^\/api\/v1\/time-entries\?.*$/,
   /^\/api\/v1\/team$/,
@@ -45,12 +46,15 @@ export async function writeCache(db: OfflineDb, url: string, data: unknown, etag
   await db.cache.put({ url, data, etag, storedAt: Date.now() })
 }
 
+/** Changes still waiting that this resource (or list, see `views`) already shows locally. */
 export async function pendingFor(db: OfflineDb, owner: string, resource: string): Promise<boolean> {
   return (
     (await db.outbox
-      .where('resource')
-      .equals(resource)
-      .filter((e) => e.owner === owner && e.status === 'pending')
+      .where('owner')
+      .equals(owner)
+      .filter(
+        (e) => e.status === 'pending' && (e.resource === resource || !!e.views?.includes(resource)),
+      )
       .count()) > 0
   )
 }

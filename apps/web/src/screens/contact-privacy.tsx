@@ -92,11 +92,12 @@ export function ContactPrivacyPanel({
           {plan.usage.duplicates ? (
             <p className="hint">{tf('privacy.duplicates', { n: String(plan.usage.duplicates) })}</p>
           ) : null}
-          {plan.usage.files + plan.usage.reports ? (
+          {plan.usage.files + plan.usage.reports + plan.usage.defects ? (
             <p className="hint">
               {tf('privacy.files', {
                 files: String(plan.usage.files),
                 reports: String(plan.usage.reports),
+                defects: String(plan.usage.defects),
               })}
             </p>
           ) : null}
