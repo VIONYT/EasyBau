@@ -435,7 +435,7 @@ export function registerFileRoutes(app: FastifyInstance, services: Services) {
         if (error.code === '23503') {
           throw new HttpError(
             409,
-            'Diese Datei wird als Bild in einem Dokument verwendet oder wurde per E-Mail versendet und kann nicht gelöscht werden.',
+            'Diese Datei wird als Bild in einem Dokument oder als Foto eines Mangels verwendet oder wurde per E-Mail versendet und kann nicht gelöscht werden.',
           )
         }
         throw error

@@ -187,7 +187,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Datenschutz bei Kontakten (integrati
     const quote = (
       await admin.post(`/api/v1/projects/${project.id}/documents`, { type: 'quote' })
     ).json()
-    // Notifications are copies of the data (0049): the one on the customer's document goes too.
+    // Notifications are copies of the data (0049, 0077): those on the customer's documents and
+    // projects go too, others stay.
     const notify = (refId: string, title: string) =>
       withTenant(
         h.sql,
@@ -198,9 +199,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Datenschutz bei Kontakten (integrati
         from membership limit 1`,
       )
     await notify(quote.id, 'Paula Privat')
-    await notify(project.id, 'Andere')
+    await notify(project.id, 'Gewährleistung endet: Bad Familie Privat')
+    await notify('0195f3c4-0000-7000-8000-00000000eeee', 'Andere')
     const plan = await privacy(person.id)
-    expect(plan).toMatchObject({ action: 'erase', usage: { projects: 1, files: 0, reports: 0 } })
+    expect(plan).toMatchObject({
+      action: 'erase',
+      usage: { projects: 1, files: 0, reports: 0, defects: 0 },
+    })
     expect(
       (await admin.post(`/api/v1/contacts/${person.id}/erase`, { confirm: true })).json(),
     ).toEqual({ result: 'erased', blockedUntil: null, duplicates: { erased: 0, blocked: 0 } })

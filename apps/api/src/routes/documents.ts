@@ -57,6 +57,7 @@ import { documentSettings, laborShareDefault } from './document-settings.js'
 import { checkEvidence, resolveEvidence } from './evidence.js'
 import { liveIssuer } from './letterhead.js'
 import { notify, projectMembersExcept } from './notifications.js'
+import { loadOffer, withdrawnOffer } from './offer-state.js'
 import { loadReceivable, todayOf } from './receivable-state.js'
 
 const projectParam = z.object({ id: z.uuid('Ungültige ID.') })
@@ -525,6 +526,7 @@ type DocumentRow = Omit<
   | 'issuer'
   | 'recipient'
   | 'changeOrderInfo'
+  | 'offer'
   | 'canConvertToChangeOrder'
   | 'legalNotes'
 > &
@@ -716,6 +718,7 @@ export async function loadDocument(
         }
       : null,
     deliveryNote: doc.type === 'delivery_note' ? await deliveryNoteInfo(tx, id) : null,
+    offer: await loadOffer(tx, doc),
     canConvertToChangeOrder: canConvert,
     items,
     totals: totalsOf(rows, costs, doc, await loadDeductions(tx, id)),
@@ -865,6 +868,13 @@ function siteLine(site: {
   return [site.street, place].filter(Boolean).join(', ') || null
 }
 
+/** The customer withdrew (Online-Annahme): nothing new is built on this offer. */
+export const withdrawnError = (offer: { number: string; on: string }) =>
+  new HttpError(
+    409,
+    `Der Kunde hat ${offer.number} am ${offer.on.split('-').reverse().join('.')} widerrufen. Daraus kann keine Auftragsbestätigung entstehen.`,
+  )
+
 export async function createDocument(
   tx: Tx,
   auth: AuthContext,
@@ -918,6 +928,9 @@ export async function createDocument(
         sourceDocumentId: 'Das Ausgangsdokument gehört nicht zu diesem Projekt.',
       })
     }
+    const withdrawn =
+      input.type === 'order_confirmation' ? await withdrawnOffer(tx, source.id) : null
+    if (withdrawn) throw withdrawnError(withdrawn)
     // Angebotsversionen: an older version is replaced once a newer one has been finalized.
     const [newer] = await tx<{ version: number; number: string | null }[]>`
       with recursive later as (
@@ -1201,6 +1214,97 @@ async function levelOf(tx: Tx, itemId: string): Promise<number> {
     )
     select max(level)::int as level from up`
   return row?.level ?? 0
+}
+
+/**
+ * Angebot/Nachtrag versendet, beauftragt or abgelehnt: status, positions of a Teilbeauftragung,
+ * Nachtrag data and its notification. The caller holds the row lock and has checked that the step
+ * is allowed; also used by the Online-Annahme, where nobody is logged in (`userId` null).
+ */
+export async function applyOfferStatus(
+  tx: Tx,
+  actor: { tenantId: string; userId: string | null; decidedBy: string; note?: string },
+  document: { id: string; type: string },
+  status: 'sent' | 'accepted' | 'partially_accepted' | 'rejected',
+  acceptedItemIds: readonly string[] = [],
+): Promise<void> {
+  const { id } = document
+  await tx`update document set status = ${status},
+             sent_at = ${status === 'sent' ? tx`now()` : tx`sent_at`}
+           where id = ${id}`
+  if (status === 'partially_accepted') {
+    // Teilbeauftragung: one decision per priced position; only accepted ones count for the
+    // Vertragssumme and may be billed (Regel 12).
+    const priced = await tx<{ id: string }[]>`
+      select id from document_item
+      where document_id = ${id} and position_type in ('item', 'lump_sum')`
+    const ids = new Set(priced.map((p) => p.id))
+    const chosen = new Set(acceptedItemIds)
+    if ([...chosen].some((itemId) => !ids.has(itemId))) {
+      throw new HttpError(400, 'Eine ausgewählte Position gehört nicht zu diesem Nachtrag.', {
+        acceptedItemIds: 'Nur Positionen dieses Nachtrags auswählen.',
+      })
+    }
+    if (chosen.size === ids.size) {
+      throw new HttpError(409, 'Alle Positionen sind ausgewählt – bitte „Beauftragt“ verwenden.', {
+        acceptedItemIds: 'Mindestens eine Position bleibt unbeauftragt.',
+      })
+    }
+    for (const itemId of ids) {
+      await tx`
+        insert into change_order_item_decision (tenant_id, document_item_id, accepted)
+        values (${actor.tenantId}, ${itemId}, ${chosen.has(itemId)})
+        on conflict (document_item_id) do update set accepted = excluded.accepted`
+    }
+  }
+  if (document.type === 'change_order') {
+    const meta = {
+      sent: 'offered',
+      accepted: 'accepted',
+      partially_accepted: 'partially_accepted',
+      rejected: 'rejected',
+    }[status]
+    await tx`
+      update change_order_meta set status = ${meta},
+             offered_at = ${status === 'sent' ? tx`now()` : tx`offered_at`},
+             decided_at = ${status === 'sent' ? tx`decided_at` : tx`now()`},
+             decided_by_name = ${status === 'sent' ? tx`decided_by_name` : actor.decidedBy}
+      where document_id = ${id}`
+    if (status !== 'sent') {
+      // Benachrichtigung: Nachtrag beauftragt oder abgelehnt (P2.8).
+      const [co] = await tx<
+        {
+          number: number
+          projectId: string
+          subject: string | null
+          createdBy: string | null
+        }[]
+      >`
+        select m.number, d.project_id as "projectId", d.subject, d.created_by as "createdBy"
+        from change_order_meta m join document d on d.id = m.document_id where m.document_id = ${id}`
+      if (co) {
+        const members = await projectMembersExcept(tx, co.projectId, actor.userId)
+        await notify(
+          tx,
+          actor.tenantId,
+          [...members, ...(co.createdBy && co.createdBy !== actor.userId ? [co.createdBy] : [])],
+          {
+            kind: 'change_order_decided',
+            refId: id,
+            title: `Nachtrag N${String(co.number).padStart(2, '0')} ${
+              status === 'accepted'
+                ? 'beauftragt'
+                : status === 'partially_accepted'
+                  ? 'teilweise beauftragt'
+                  : 'abgelehnt'
+            }`,
+            body: [co.subject, actor.note].filter(Boolean).join(' · ') || null,
+            route: `/dokumente/${id}`,
+          },
+        )
+      }
+    }
+  }
 }
 
 export function registerDocumentRoutes(app: FastifyInstance, services: Services) {
@@ -1736,84 +1840,13 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
             : 'Dieser Statuswechsel ist nicht möglich.',
         )
       }
-      await tx`update document set status = ${status},
-                 sent_at = ${status === 'sent' ? tx`now()` : tx`sent_at`}
-               where id = ${id}`
-      if (status === 'partially_accepted') {
-        // Teilbeauftragung: one decision per priced position; only accepted ones count for the
-        // Vertragssumme and may be billed (Regel 12).
-        const priced = await tx<{ id: string }[]>`
-          select id from document_item
-          where document_id = ${id} and position_type in ('item', 'lump_sum')`
-        const ids = new Set(priced.map((p) => p.id))
-        const chosen = new Set(acceptedItemIds)
-        if ([...chosen].some((itemId) => !ids.has(itemId))) {
-          throw new HttpError(400, 'Eine ausgewählte Position gehört nicht zu diesem Nachtrag.', {
-            acceptedItemIds: 'Nur Positionen dieses Nachtrags auswählen.',
-          })
-        }
-        if (chosen.size === ids.size) {
-          throw new HttpError(
-            409,
-            'Alle Positionen sind ausgewählt – bitte „Beauftragt“ verwenden.',
-            { acceptedItemIds: 'Mindestens eine Position bleibt unbeauftragt.' },
-          )
-        }
-        for (const itemId of ids) {
-          await tx`
-            insert into change_order_item_decision (tenant_id, document_item_id, accepted)
-            values (${auth.tenantId}, ${itemId}, ${chosen.has(itemId)})
-            on conflict (document_item_id) do update set accepted = excluded.accepted`
-        }
-      }
-      if (d.type === 'change_order') {
-        const meta = {
-          sent: 'offered',
-          accepted: 'accepted',
-          partially_accepted: 'partially_accepted',
-          rejected: 'rejected',
-        }[status]
-        await tx`
-          update change_order_meta set status = ${meta},
-                 offered_at = ${status === 'sent' ? tx`now()` : tx`offered_at`},
-                 decided_at = ${status === 'sent' ? tx`decided_at` : tx`now()`},
-                 decided_by_name = ${status === 'sent' ? tx`decided_by_name` : auth.displayName}
-          where document_id = ${id}`
-        if (status !== 'sent') {
-          // Benachrichtigung: Nachtrag beauftragt oder abgelehnt (P2.8).
-          const [co] = await tx<
-            {
-              number: number
-              projectId: string
-              subject: string | null
-              createdBy: string | null
-            }[]
-          >`
-            select m.number, d.project_id as "projectId", d.subject, d.created_by as "createdBy"
-            from change_order_meta m join document d on d.id = m.document_id where m.document_id = ${id}`
-          if (co) {
-            const members = await projectMembersExcept(tx, co.projectId, auth.userId)
-            await notify(
-              tx,
-              auth.tenantId,
-              [...members, ...(co.createdBy && co.createdBy !== auth.userId ? [co.createdBy] : [])],
-              {
-                kind: 'change_order_decided',
-                refId: id,
-                title: `Nachtrag N${String(co.number).padStart(2, '0')} ${
-                  status === 'accepted'
-                    ? 'beauftragt'
-                    : status === 'partially_accepted'
-                      ? 'teilweise beauftragt'
-                      : 'abgelehnt'
-                }`,
-                body: co.subject,
-                route: `/dokumente/${id}`,
-              },
-            )
-          }
-        }
-      }
+      await applyOfferStatus(
+        tx,
+        { tenantId: auth.tenantId, userId: auth.userId, decidedBy: auth.displayName },
+        { id, type: d.type },
+        status,
+        acceptedItemIds,
+      )
       return loadDocument(tx, auth, id)
     })
     return sendDocument(reply, doc)

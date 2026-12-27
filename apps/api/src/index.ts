@@ -26,6 +26,8 @@ import { registerChangeOrderRoutes } from './routes/change-orders.js'
 import { registerContactCsvRoutes } from './routes/contact-csv.js'
 import { registerContactRoutes } from './routes/contacts.js'
 import { registerDashboardRoutes } from './routes/dashboard.js'
+import { registerDeadlineRoutes } from './routes/deadlines.js'
+import { registerDefectRoutes } from './routes/defects.js'
 import { registerDeliveryNoteRoutes } from './routes/delivery-notes.js'
 import { registerDocumentEmailRoutes } from './routes/document-email.js'
 import { registerDocumentFinalizeRoutes } from './routes/document-finalize.js'
@@ -42,6 +44,7 @@ import { registerInvoiceRoutes } from './routes/invoices.js'
 import { registerLetterheadRoutes } from './routes/letterhead.js'
 import { registerMeasurementRoutes } from './routes/measurements.js'
 import { registerNotificationRoutes } from './routes/notifications.js'
+import { registerOfferAcceptanceRoutes } from './routes/offer-acceptance.js'
 import { registerOfferToolRoutes } from './routes/offer-tools.js'
 import { registerOidcRoutes } from './routes/oidc.js'
 import { registerOperationsRoutes } from './routes/operations.js'
@@ -319,6 +322,7 @@ export function buildApi({
   registerDocumentEmailRoutes(app, services)
   registerDocumentSettingsRoutes(app, services)
   registerOfferToolRoutes(app, services)
+  registerOfferAcceptanceRoutes(app, services)
   registerCatalogCsvRoutes(app, services)
   registerIncomingInvoiceRoutes(app, services)
   registerIncomingMailboxRoutes(app, services, {
@@ -331,6 +335,8 @@ export function buildApi({
   registerMeasurementRoutes(app, services)
   registerReportRoutes(app, services)
   registerReportBillingRoutes(app, services)
+  registerDefectRoutes(app, services)
+  registerDeadlineRoutes(app, services)
   registerDeliveryNoteRoutes(app, services)
   registerPaymentPlanRoutes(app, services)
   registerTimeEntryRoutes(app, services)

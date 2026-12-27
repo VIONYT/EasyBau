@@ -39,11 +39,22 @@ async function privacyOf(tx: Tx, id: string): Promise<ContactPrivacy> {
            (select count(*)::int from file f join project p on p.id = f.project_id
              where p.customer_id = c.id) as files,
            (select count(*)::int from report r join project p on p.id = r.project_id
-             where p.customer_id = c.id) as reports
+             where p.customer_id = c.id) as reports,
+           (select count(*)::int from defect m join project p on p.id = m.project_id
+             where p.customer_id = c.id) as defects
     from contact c where c.id = ${id}`
   const duplicates = (await duplicatesOf(tx, id)).length
   if (!row) throw notFound('Der Kontakt')
-  const { projects, documents, finalizedDocuments, incomingInvoices, files, reports, ...rest } = row
+  const {
+    projects,
+    documents,
+    finalizedDocuments,
+    incomingInvoices,
+    files,
+    reports,
+    defects,
+    ...rest
+  } = row
   return {
     ...rest,
     action: erasureAction(rest.retentionEnd, todayOf(tx)).action,
@@ -54,6 +65,7 @@ async function privacyOf(tx: Tx, id: string): Promise<ContactPrivacy> {
       incomingInvoices,
       files,
       reports,
+      defects,
       duplicates,
     },
   }
@@ -174,6 +186,20 @@ export function registerPrivacyRoutes(app: FastifyInstance, services: Services) 
         select i.invoice_number as "Rechnungsnummer", to_char(i.invoice_date, 'YYYY-MM-DD') as "Datum",
                i.status as "Status", i.supplier_name as "Lieferant"
         from incoming_invoice i where i.contact_id in ${tx(ids)} order by i.invoice_date`
+      const answers = await tx`
+        select d.number as "Dokument", r.decision as "Antwort", r.signer_name as "Name",
+               r.signer_email as "E-Mail", r.message as "Nachricht",
+               to_char(r.decided_at at time zone 'Europe/Berlin', 'YYYY-MM-DD HH24:MI') as "Zeit",
+               r.withdrawn_name as "Widerrufen von",
+               to_char(r.withdrawn_at at time zone 'Europe/Berlin', 'YYYY-MM-DD HH24:MI') as "Widerrufen am"
+        from offer_response r join document d on d.id = r.document_id
+        where d.contact_id in ${tx(ids)} or d.contact_person_id in ${tx(ids)}
+        order by r.decided_at`
+      const defects = await tx`
+        select p.number as "Projekt", m.number as "Nummer", m.title as "Mangel", m.location as "Ort",
+               m.status as "Status", to_char(m.due_on, 'YYYY-MM-DD') as "Frist"
+        from defect m join project p on p.id = m.project_id
+        where m.assignee_contact_id in ${tx(ids)} order by p.number, m.number`
       const emails = await tx`
         select m.to_address as "An", m.subject as "Betreff", m.status as "Status",
                to_char(coalesce(m.sent_at, m.created_at) at time zone 'Europe/Berlin', 'YYYY-MM-DD HH24:MI') as "Zeit"
@@ -196,6 +222,8 @@ export function registerPrivacyRoutes(app: FastifyInstance, services: Services) 
         'Verknüpfte Kontakte': links,
         Projekte: projects,
         Dokumente: documents,
+        'Online-Antworten': answers,
+        'Zugewiesene Mängel': defects,
         Eingangsrechnungen: incoming,
         'E-Mails': emails,
         Hinweise: REPORT_NOTES,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { countryCode, email, id, optionalText, text } from './common.js'
+import { countryCode, email, id, isoDate, optionalText, text } from './common.js'
 import { COST_KINDS, DOCUMENT_TYPES, FEDERAL_STATES, type FederalStateCode } from './constants.js'
 import { type CostKind, decimalText } from './documents.js'
 
@@ -45,6 +45,8 @@ export const companyRequest = z
     bankName: optionalText(100),
     iban: iban.nullable(),
     bic: optionalText(11),
+    /** Own Freistellungsbescheinigung (§ 48b EStG): valid until. */
+    exemptionValidUntil: isoDate.nullable(),
   })
   .partial()
 export type CompanyRequest = z.infer<typeof companyRequest>
@@ -71,6 +73,7 @@ export interface Company {
   /** Decrypted for the settings screen (stored encrypted). */
   iban: string | null
   bic: string | null
+  exemptionValidUntil: string | null
 }
 
 // ---- Nummernkreise ----------------------------------------------------------------------------
@@ -435,6 +438,10 @@ export const documentSettingsRequest = z.object({
   ),
   /** Company files no longer offered (old AGB versions); they stay stored (never deleted). */
   retiredAttachments: z.array(id).max(500).default([]),
+  /** Mängel in two steps: „behoben“ is checked before it is „erledigt“; false = one step. */
+  defectTwoStep: z.boolean().optional(),
+  /** Widerrufsbelehrung for consumers who accept an offer online; empty = no links for them. */
+  withdrawalNotice: optionalText(10_000),
 })
 export type DocumentSettingsRequest = z.infer<typeof documentSettingsRequest>
 
@@ -448,6 +455,7 @@ export interface AttachmentFile {
 }
 
 export interface DocumentSettings extends DocumentSettingsRequest {
+  defectTwoStep: boolean
   placeholders: string[]
   defaultFileNamePattern: string
   /** All uploaded attachment files (never deleted, may be unused). */

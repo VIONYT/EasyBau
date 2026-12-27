@@ -146,14 +146,17 @@ const companyColumns: Record<keyof Omit<Company, 'iban'>, string> = {
   managerName: 'manager_name',
   bankName: 'bank_name',
   bic: 'bic',
+  exemptionValidUntil: 'exemption_valid_until',
 }
 
 export function registerSettingsRoutes(app: FastifyInstance, services: Services) {
   // ---- Firma ----
 
   const loadCompany = async (tx: Tx): Promise<Company> => {
-    const select = Object.entries(companyColumns).map(
-      ([key, column]) => tx`${tx(column)} as ${tx(key)}`,
+    const select = Object.entries(companyColumns).map(([key, column]) =>
+      key === 'exemptionValidUntil'
+        ? tx`to_char(${tx(column)}, 'YYYY-MM-DD') as ${tx(key)}`
+        : tx`${tx(column)} as ${tx(key)}`,
     )
     const [row] = await tx<(Omit<Company, 'iban'> & { ibanEnc: Buffer | null })[]>`
       select ${select.reduce((acc, part) => tx`${acc}, ${part}`)}, iban_enc as "ibanEnc"

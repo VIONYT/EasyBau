@@ -21,6 +21,7 @@ import {
   type Services,
 } from '../context.js'
 import { parse } from '../http.js'
+import { openOfferCondition } from './deadlines.js'
 import { incomingVisibility } from './incoming-invoices.js'
 import { SUMMARY_COLUMNS } from './projects.js'
 import { todayIn } from './receivable-state.js'
@@ -105,13 +106,7 @@ async function dashboard(tx: Tx, auth: AuthContext, today: string): Promise<Dash
                to_char(d.valid_until, 'YYYY-MM-DD') as "validUntil", d.net_total_cents::float8 as "netCents",
                json_build_object('id', p.id, 'number', p.number, 'name', p.name) as project
         from document d join project p on p.id = d.project_id
-        where d.type in ('quote', 'cost_estimate', 'change_order') and d.status in ('finalized', 'sent')
-          -- An Angebot with an Auftragsbestätigung is decided, even when its status was not set.
-          and not exists (select 1 from document o where o.source_document_id = d.id
-                          and o.type = 'order_confirmation' and o.status <> 'cancelled')
-          -- Replaced by a newer version (P2.12): only the newest version is open.
-          and not exists (select 1 from document v where v.previous_version_id = d.id)
-          and p.archived_at is null and ${projectVisibility(tx, auth)}
+        where ${openOfferCondition(tx)} and ${projectVisibility(tx, auth)}
         order by d.document_date desc, d.created_at desc limit 10`
     : null
   const [review] = may('incoming_invoice.read')

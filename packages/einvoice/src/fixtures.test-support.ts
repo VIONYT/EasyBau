@@ -193,6 +193,7 @@ export function invoice(items: DocumentItem[], options: InvoiceOptions = {}): Do
     gaeb: false,
     changeOrderInfo: null,
     deliveryNote: null,
+    offer: null,
     canConvertToChangeOrder: false,
     items,
     totals: {

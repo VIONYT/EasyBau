@@ -171,6 +171,15 @@ export function registerOfferToolRoutes(app: FastifyInstance, services: Services
           'Über diesen Nachtrag ist schon entschieden; eine Änderung wird ein neuer Nachtrag.',
         )
       }
+      const [ordered] = await tx`
+        select 1 from offer_response where document_id = ${id} and decision = 'accepted'
+          and withdrawn_at is null`
+      if (ordered) {
+        throw new HttpError(
+          409,
+          'Der Kunde hat dieses Angebot online angenommen; eine neue Version würde den Auftrag ersetzen.',
+        )
+      }
       // DSGVO: no new document for a blocked, erased or merged contact (also as „z. Hd.“).
       const [contacts] = await tx<{ contactId: string | null; personId: string | null }[]>`
         select contact_id as "contactId", contact_person_id as "personId" from document where id = ${id}`

@@ -26,7 +26,8 @@ export interface AuthContext {
 declare module 'fastify' {
   interface FastifyRequest {
     auth: AuthContext | null
-    idempotency: { key: string; tenantId: string } | null
+    /** `discard`: the response holds a secret and must not be stored for repeats. */
+    idempotency: { key: string; tenantId: string; discard?: boolean } | null
   }
 }
 

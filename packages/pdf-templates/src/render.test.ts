@@ -77,6 +77,7 @@ function sampleDocument(items = 3): DocumentDetail {
     gaeb: false,
     changeOrderInfo: null,
     deliveryNote: null,
+    offer: null,
     canConvertToChangeOrder: false,
     items: Array.from({ length: items }, (_, i) => ({
       id: `i${i}`,

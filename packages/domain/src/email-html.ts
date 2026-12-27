@@ -48,6 +48,12 @@ const escapeHtml = (value: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 
+/** A line that is only a web address becomes a link (accept an offer, withdraw). */
+const lineHtml = (line: string) =>
+  /^https?:\/\/\S+$/.test(line.trim())
+    ? `<a href="${escapeHtml(line.trim())}">${escapeHtml(line.trim())}</a>`
+    : escapeHtml(line)
+
 /** HTML part: paragraphs and line breaks of the text, then the signature (logo, name bold). */
 export function emailHtml(
   text: string,
@@ -57,7 +63,7 @@ export function emailHtml(
   const paragraphs = text
     .trim()
     .split(/\n\s*\n/)
-    .map((p) => `<p>${p.split('\n').map(escapeHtml).join('<br>')}</p>`)
+    .map((p) => `<p>${p.split('\n').map(lineHtml).join('<br>')}</p>`)
     .join('\n')
   const [name, ...rest] = lines
   const signature = [

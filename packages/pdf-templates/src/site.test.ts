@@ -3,10 +3,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultLetterhead } from '@easybau/domain'
-import type { MeasurementSheetDetail, ReportDetail } from '@easybau/schemas'
+import type { DefectDetail, MeasurementSheetDetail, ReportDetail } from '@easybau/schemas'
 import { describe, expect, it } from 'vitest'
+import { acceptanceLetter } from './acceptance.js'
 import { isUsableImage, renderLetterPdf } from './render.js'
-import { reportLetter, type SiteLetterContext, sheetLetter } from './site.js'
+import { defectLetter, reportLetter, type SiteLetterContext, sheetLetter } from './site.js'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -463,5 +464,125 @@ describe('Aufmaßblatt und Berichte als PDF/A', () => {
         items: [{ label: 'Auftraggeber', name: 'Hans Berger', date: '06.11.2026', image: null }],
       },
     ])
+  })
+})
+
+describe('Mängelliste', () => {
+  const defect: DefectDetail & { photoPaths: string[] } = {
+    id: 'd1',
+    projectId: 'p1',
+    number: 7,
+    title: 'Fensterflügel klemmt',
+    location: 'OG Schlafzimmer',
+    status: 'fixed',
+    dueOn: '2027-01-15',
+    assignee: { kind: 'contact', id: 'c1', name: 'Fenster Schmidt GmbH' },
+    photoCount: 2,
+    createdBy: null,
+    createdAt: '2026-12-28T09:00:00.000Z',
+    updatedAt: '2026-12-28T09:00:00.000Z',
+    twoStep: true,
+    project: { id: 'p1', number: 'P-1', name: 'Neubau' },
+    description: 'Schleift unten links.',
+    note: 'Bänder nachgestellt',
+    photos: [
+      { fileId: 'f1', filename: 'a.png' },
+      { fileId: 'f2', filename: 'b.heic' },
+    ],
+    fixed: null,
+    done: null,
+    sourceReport: null,
+    photoPaths: ['/photo-1.png'],
+  }
+  const list = {
+    project: { number: 'P-1', name: 'Neubau', site: 'Ahornweg 3, 30159 Hannover' },
+    today: '2026-12-29',
+  }
+
+  it('prints each defect with place, deadline, photos and what is missing', () => {
+    const letter = defectLetter({ ...list, assignee: null, defects: [defect] }, context)
+    const { logoPosition: _, ...input } = letter
+    const t = text(
+      renderLetterPdf({ ...input, logo: null }, { assets: [{ path: '/photo-1.png', data: PNG }] }),
+    )
+    if (t)
+      for (const expected of [
+        'Mängelliste',
+        'M-007 · Fensterflügel klemmt',
+        'OG Schlafzimmer',
+        '15.01.2027',
+        'Fenster Schmidt GmbH',
+        'behoben gemeldet',
+        'Bänder nachgestellt',
+        '1 weiteres Foto in der Projektablage.',
+      ])
+        expect(t).toContain(expected)
+    // Addressed to the Nachunternehmer: not repeated at every entry.
+    const own = defectLetter({ ...list, assignee: 'Schmidt', defects: [defect] }, context)
+    expect(JSON.stringify(own.body.blocks)).not.toContain('Zuständig')
+    expect(defectLetter({ ...list, assignee: null, defects: [] }, context).body.blocks).toEqual([
+      { kind: 'text', text: 'Keine offenen Mängel.' },
+    ])
+  })
+})
+
+describe('Annahmeerklärung', () => {
+  const input = {
+    issuer: { name: 'Muster Bau GmbH', layout: context.layout, values: context.values },
+    recipient: ['Erika Muster', 'Weg 1'],
+    offer: 'Angebot AN-00101',
+    documentDate: '2026-12-20',
+    subject: 'Badsanierung',
+    grossCents: 1_190_000,
+    sha256: 'ab'.repeat(32),
+    name: 'Erika Muster',
+    email: 'erika@example.test',
+    message: 'Bitte ab Februar',
+    decidedAt: '28.12.2026, 10:15 Uhr',
+    declaration: 'Ich nehme das Angebot an.',
+    earlyStart: 'Ich verlange den Beginn.',
+    withdrawalNotice: 'Widerrufsrecht: vierzehn Tage.',
+    signaturePath: '/signature.png',
+  }
+
+  it('states offer, price, time, wording and checksum, with or without a drawing', () => {
+    const { logoPosition: _, ...letter } = acceptanceLetter(input)
+    const t = text(
+      renderLetterPdf(
+        { ...letter, logo: null },
+        { assets: [{ path: '/signature.png', data: PNG }] },
+      ),
+    )
+    if (t)
+      for (const expected of [
+        'Annahmeerklärung',
+        'Angebot AN-00101 vom 20.12.2026',
+        '11.900,00',
+        '28.12.2026, 10:15 Uhr',
+        'Ich verlange den Beginn.',
+        'Widerrufsrecht: vierzehn Tage.',
+        'Bitte ab Februar',
+      ])
+        expect(t).toContain(expected)
+    const plain = acceptanceLetter({
+      ...input,
+      subject: null,
+      email: null,
+      message: null,
+      earlyStart: null,
+      withdrawalNotice: null,
+      signaturePath: null,
+    })
+    expect(plain.body.blocks).toContainEqual({
+      kind: 'signatures',
+      items: [
+        {
+          label: 'Bestätigt durch Eingabe des Namens',
+          name: 'Erika Muster',
+          date: '28.12.2026, 10:15 Uhr',
+          image: null,
+        },
+      ],
+    })
   })
 })

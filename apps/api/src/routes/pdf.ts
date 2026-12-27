@@ -3,6 +3,7 @@ import type { Tx } from '@easybau/db'
 import type { LetterheadValues } from '@easybau/domain'
 import { addFacturXMetadata } from '@easybau/einvoice'
 import {
+  defectLetter,
   documentLetter,
   isUsableImage,
   type LogoPosition,
@@ -11,22 +12,30 @@ import {
   type SiteLetterContext,
   sheetLetter,
 } from '@easybau/pdf-templates'
-import type { DocumentDetail, MeasurementSheetDetail } from '@easybau/schemas'
+import {
+  type DefectDetail,
+  type DocumentDetail,
+  defectPdfQuery,
+  type MeasurementSheetDetail,
+} from '@easybau/schemas'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { assertNotPurged, openArtifact, readArtifact, storeArtifact } from '../artifacts.js'
 import {
   type AuthContext,
   inTenant,
+  projectVisibility,
   requireAuth,
   requirePermission,
   type Services,
 } from '../context.js'
 import { notFound, parse } from '../http.js'
+import { listDefects, loadDefect } from './defects.js'
 import { documentFileName, patternFileName } from './document-settings.js'
 import { liveRecipient, loadDocument } from './documents.js'
 import { liveIssuer } from './letterhead.js'
 import { loadSheet } from './measurements.js'
+import { todayOf } from './receivable-state.js'
 import { loadReport } from './reports.js'
 
 const documentParam = z.object({ id: z.uuid('Ungültige ID.') })
@@ -102,12 +111,17 @@ async function render(
   return einvoiceXml ? addFacturXMetadata(pdf, 'EN 16931') : pdf
 }
 
-/** Company frame of Aufmaßblatt and Berichte: live letterhead, customer of the project. */
-async function siteContext(tx: Tx, projectId: string): Promise<SiteLetterContext> {
+/** Company frame of Aufmaßblatt, Berichte and Mängelliste: live letterhead, addressed to the
+ * customer of the project or to `contactId` (Nachunternehmer). */
+async function siteContext(
+  tx: Tx,
+  projectId: string,
+  contactId?: string,
+): Promise<SiteLetterContext> {
   const issuer = await liveIssuer(tx)
   const [project] = await tx<{ customerId: string | null }[]>`
     select customer_id as "customerId" from project where id = ${projectId}`
-  const recipient = await liveRecipient(tx, project?.customerId ?? null)
+  const recipient = await liveRecipient(tx, contactId ?? project?.customerId ?? null)
   return {
     issuerName: issuer.name,
     layout: issuer.letterhead,
@@ -245,6 +259,79 @@ export async function reportPdf(services: Services, auth: AuthContext, id: strin
   })
 }
 
+/** Mängelliste as PDF/A: all defects of the project, or those of one person or Nachunternehmer. */
+export async function defectsPdf(
+  services: Services,
+  auth: AuthContext,
+  projectId: string,
+  query: z.output<typeof defectPdfQuery>,
+) {
+  return inTenant(services, auth, async (tx) => {
+    const [project] = await tx<{ number: string | null; name: string; site: string | null }[]>`
+      select p.number, p.name,
+             nullif(concat_ws(', ', p.site_street, nullif(concat_ws(' ', p.site_postal_code, p.site_city), '')), '') as site
+      from project p where p.id = ${projectId} and ${projectVisibility(tx, auth)}`
+    if (!project) return null
+    const assigneeId = query.contactId ?? query.userId
+    const wanted = (await listDefects(tx, projectId)).filter(
+      (d) =>
+        (query.open === 'false' || d.status !== 'done') &&
+        (!assigneeId || d.assignee?.id === assigneeId),
+    )
+    const defects: (DefectDetail & { photoPaths: string[] })[] = []
+    for (const { id } of wanted) {
+      const defect = await loadDefect(tx, auth, id)
+      if (defect) defects.push({ ...defect, photoPaths: [] })
+    }
+    // The first photo of every defect before the second one of any, so a long list shows each.
+    const queue = defects
+      .flatMap((d) => d.photos.map((photo, index) => ({ d, photo, index })))
+      .sort((a, b) => a.index - b.index)
+      .slice(0, MAX_PHOTOS)
+    const files = queue.length
+      ? await tx<{ id: string; key: string; mime: string }[]>`
+          select id, storage_key as key, mime_type as mime from file
+          where id in ${tx(queue.map((q) => q.photo.fileId))}`
+      : []
+    const assets: { path: string; data: Buffer }[] = []
+    for (const [index, { d, photo }] of queue.entries()) {
+      const file = files.find((f) => f.id === photo.fileId)
+      const extension = file ? PHOTO_TYPES[file.mime] : undefined
+      if (!file || !extension) continue
+      const path = `/photo-${index + 1}.${extension}`
+      const data = await readAll(services.storage.read(file.key))
+      if (!isUsableImage(path, data)) continue
+      assets.push({ path, data })
+      d.photoPaths.push(path)
+    }
+    const site = await siteContext(tx, projectId, query.contactId)
+    const today = todayOf(tx)
+    const { logoPosition, ...letter } = defectLetter(
+      {
+        project,
+        assignee: assigneeId ? (defects[0]?.assignee?.name ?? null) : null,
+        today,
+        defects,
+      },
+      site,
+    )
+    return {
+      data: renderLetterPdf(
+        { ...letter, logo: await logoFor(tx, services, logoPosition) },
+        { assets },
+      ),
+      filename: await patternFileName(tx, {
+        Typ: 'Maengelliste',
+        Nummer: project.number,
+        Kunde: site.recipient[0] ?? null,
+        Projekt: project.name,
+        Datum: today,
+        Jahr: today.slice(0, 4),
+      }),
+    }
+  })
+}
+
 /**
  * PDF of a document. Drafts are rendered on every request (watermark „ENTWURF“). A finalized
  * document is rendered once and archived as document_artifact (insert-only, SHA-256, locked for
@@ -348,5 +435,12 @@ export function registerPdfRoutes(app: FastifyInstance, services: Services) {
     const auth = requireAuth(request)
     const { id } = parse(documentParam, request.params)
     return sendPdf(reply, await reportPdf(services, auth, id), 'Der Bericht')
+  })
+
+  app.get('/api/v1/projects/:id/defects/pdf', async (request, reply) => {
+    const auth = requireAuth(request)
+    const { id } = parse(documentParam, request.params)
+    const query = parse(defectPdfQuery, request.query)
+    return sendPdf(reply, await defectsPdf(services, auth, id, query), 'Das Projekt')
   })
 }

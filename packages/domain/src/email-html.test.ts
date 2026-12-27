@@ -61,6 +61,14 @@ describe('email signature', () => {
     expect(html).not.toContain('<script')
   })
 
+  it('links a line that is only a web address, escaped', () => {
+    const html = emailHtml('Öffnen:\nhttps://bau.example/annahme#a"b\nsiehe https://x.y', [], null)
+    expect(html).toContain(
+      '<a href="https://bau.example/annahme#a&quot;b">https://bau.example/annahme#a&quot;b</a>',
+    )
+    expect(html).toContain('siehe https://x.y</p>')
+  })
+
   it('works without logo and without signature', () => {
     const html = emailHtml("It's", [], null)
     expect(html).toContain('<p>It&#39;s</p>')

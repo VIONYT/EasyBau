@@ -13,6 +13,7 @@ export type ArtifactKind =
   | 'xrechnung_xml'
   | 'validation_report'
   | 'dunning_pdf'
+  | 'acceptance_pdf'
 
 /**
  * Archives an original of a finalized document (insert-only, SHA-256, locked for the retention
@@ -23,7 +24,7 @@ export type ArtifactKind =
 export async function storeArtifact(
   tx: Tx,
   services: Services,
-  auth: AuthContext,
+  auth: Pick<AuthContext, 'tenantId'>,
   documentId: string,
   artifact: {
     kind: ArtifactKind

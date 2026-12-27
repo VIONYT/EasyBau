@@ -404,6 +404,18 @@ export async function invoiceFinalizeCheck(
     }
   }
 
+  // Online-Annahme withdrawn after the Auftragsbestätigung or an invoice: a person must decide.
+  const withdrawn = await tx<{ number: string; on: string }[]>`
+    select d.number, to_char(r.withdrawn_at at time zone 'Europe/Berlin', 'DD.MM.YYYY') as on
+    from offer_response r join document d on d.id = r.document_id
+    where d.project_id = ${doc.projectId} and r.withdrawn_at is not null and d.status = 'accepted'`
+  for (const offer of doc.type === 'invoice' ? withdrawn : []) {
+    warnings.push({
+      field: 'items',
+      message: `Der Kunde hat ${offer.number} am ${offer.on} widerrufen. Bitte prüfen, was noch abgerechnet werden darf.`,
+    })
+  }
+
   // Stundenlohnarbeiten are billable only when agreed before they started (VOB/B § 2 Abs. 10).
   for (const report of reports) {
     warnings.push({

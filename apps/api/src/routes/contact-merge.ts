@@ -74,6 +74,8 @@ async function mergeContacts(
       contact_id = case when contact_id = ${duplicateId} then ${intoId}::uuid else contact_id end,
       contact_person_id = case when contact_person_id = ${duplicateId} then ${intoId}::uuid else contact_person_id end
     where status = 'draft' and (contact_id = ${duplicateId} or contact_person_id = ${duplicateId})`
+  await tx`update defect set assignee_contact_id = ${intoId}
+           where assignee_contact_id = ${duplicateId} and status <> 'done'`
   const incomingInvoices = await tx`
     update incoming_invoice set contact_id = ${intoId}
     where contact_id = ${duplicateId} and status = 'review'`
@@ -112,6 +114,9 @@ async function mergeContacts(
                          creditor_number = coalesce(creditor_number, ${duplicate.creditorNumber})
       where id = ${intoId}`
   }
+  await tx`
+    update contact t set exemption_valid_until = d.exemption_valid_until
+    from contact d where t.id = ${intoId} and d.id = ${duplicateId} and t.exemption_valid_until is null`
   await tx`
     update contact set archived_at = coalesce(archived_at, now()), merged_into_id = ${intoId}
     where id = ${duplicateId}`

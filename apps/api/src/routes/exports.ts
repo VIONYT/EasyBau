@@ -114,6 +114,7 @@ interface BelegRow {
     | 'xrechnung_xml'
     | 'validation_report'
     | 'incoming_original'
+    | 'acceptance_pdf'
   format: string | null
   /** Eingangsrechnung: supplier, original file name and id (for a unique file name). */
   supplier?: string | null
@@ -133,6 +134,7 @@ const BELEG_KIND: Record<BelegRow['kind'], string> = {
   xrechnung_xml: 'E-Rechnung XRechnung',
   validation_report: 'Prüfbericht KoSIT',
   incoming_original: 'Eingangsrechnung (Original wie empfangen)',
+  acceptance_pdf: 'Annahmeerklärung des Kunden (online)',
 }
 
 /** File name inside the export, e.g. R-00101.pdf, R-00101_zugferd.xml, R-00101_pruefbericht_zugferd.xml. */
@@ -158,6 +160,8 @@ function belegFile(row: BelegRow): string {
       return `${number}_${row.format === 'xrechnung_cii' ? 'xrechnung_cii' : 'xrechnung'}.xml`
     case 'validation_report':
       return `${number}_pruefbericht_${row.format ?? 'einvoice'}.xml`
+    case 'acceptance_pdf':
+      return `${number}_annahmeerklaerung.pdf`
   }
 }
 
@@ -173,7 +177,7 @@ async function belegeOf(tx: Tx, documentIds: string[]): Promise<BelegRow[]> {
     join document d on d.id = a.document_id
     left join artifact_archive r on r.artifact_id = a.id
     where a.document_id in ${tx(documentIds)} and d.purged_at is null
-      and a.kind in ('pdf', 'zugferd_pdf', 'zugferd_xml', 'xrechnung_xml', 'validation_report')
+      and a.kind in ('pdf', 'zugferd_pdf', 'zugferd_xml', 'xrechnung_xml', 'validation_report', 'acceptance_pdf')
     order by d.document_date, d.number, a.created_at`
 }
 
@@ -955,6 +959,9 @@ export function registerExportRoutes(app: FastifyInstance, services: Services) {
       'report',
       'report_photo',
       'report_signature',
+      'defect',
+      'defect_photo',
+      'offer_response',
       'payment',
       'receivable_adjustment',
       'dunning_notice',

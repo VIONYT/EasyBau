@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { color, countryCode, email, id, listQuery, optionalText } from './common.js'
+import { color, countryCode, email, id, isoDate, listQuery, optionalText } from './common.js'
 import { percent } from './documents.js'
 
 export const contactKind = z.enum(['person', 'organization'])
@@ -56,6 +56,8 @@ const contactFields = {
     .nullish(),
   einvoiceEmail: email.nullish(),
   einvoiceFormat: einvoiceFormat.nullish(),
+  /** Freistellungsbescheinigung (§ 48b EStG) of a Nachunternehmer: valid until. */
+  exemptionValidUntil: isoDate.nullish(),
   /** Replaces all channels / addresses when given. */
   channels: z.array(contactChannel).max(30).optional(),
   addresses: z.array(contactAddress).max(10).optional(),
@@ -218,6 +220,7 @@ export interface ContactDetail
   creditorNumber: string | null
   einvoiceEmail: string | null
   einvoiceFormat: z.infer<typeof einvoiceFormat> | null
+  exemptionValidUntil: string | null
   channels: (z.infer<typeof contactChannel> & { id: string })[]
   addresses: (z.infer<typeof contactAddress> & { id: string })[]
   links: {
@@ -250,6 +253,7 @@ export interface ContactPrivacy {
     /** Files and photos in the Ablage of the customer's projects (checked by the company). */
     files: number
     reports: number
+    defects: number
     /** Duplicates merged into this contact; erased or blocked with it. */
     duplicates: number
   }

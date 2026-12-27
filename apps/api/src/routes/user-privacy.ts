@@ -64,6 +64,11 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
            p.name as "Projekt", a.note as "Notiz"
     from schedule_assignment a join project p on p.id = a.project_id
     where a.user_id = ${userId} order by a.start_date`
+  const defects = await tx`
+    select d.number as "Nummer", p.name as "Projekt", d.title as "Mangel", d.status as "Status",
+           to_char(d.due_on, 'YYYY-MM-DD') as "Frist"
+    from defect d join project p on p.id = d.project_id
+    where d.assignee_user_id = ${userId} order by d.created_at`
   const absences = await tx`
     select case a.kind when 'vacation' then 'Urlaub' when 'sick' then 'Krank'
                        when 'school' then 'Berufsschule' else 'Sonstiges' end as "Art",
@@ -82,6 +87,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     select (select count(*)::int from audit_event where actor_user_id = ${userId}) as "Einträge im Änderungsprotokoll",
            (select count(*)::int from notification where user_id = ${userId}) as "Benachrichtigungen",
            (select count(*)::int from report where created_by = ${userId}) as "Angelegte Berichte",
+           (select count(*)::int from defect where created_by = ${userId}) as "Erfasste Mängel",
            (select count(*)::int from measurement_line where created_by = ${userId}) as "Erfasste Aufmaßzeilen",
            (select count(*)::int from user_signature where user_id = ${userId}) as "Hinterlegte Unterschrift"`
   return {
@@ -99,6 +105,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     Projekte: projects,
     Arbeitszeiten: times,
     'Einsätze (Plantafel)': assignments,
+    'Zugewiesene Mängel': defects,
     Abwesenheiten: absences,
     Urlaubskonten: vacation,
     'Push-Benachrichtigungen (Geräte)': pushDevices,

@@ -6,8 +6,9 @@ import { legalNotesOf, lockProjectBilling } from '../billing.js'
 import { inTenant, requirePermission, type Services } from '../context.js'
 import { HttpError, notFound, parse } from '../http.js'
 import { restrictedContact, usableContact } from './contacts.js'
-import { loadDocument, lockDraft, recalculate, sendDocument } from './documents.js'
+import { loadDocument, lockDraft, recalculate, sendDocument, withdrawnError } from './documents.js'
 import { finalizeInvoice } from './invoices.js'
+import { withdrawnOffer } from './offer-state.js'
 import { archiveDocumentPdf } from './pdf.js'
 import { ownSignature } from './signatures.js'
 
@@ -49,6 +50,23 @@ export function registerDocumentFinalizeRoutes(app: FastifyInstance, services: S
       if (d.type === 'invoice' || d.type === 'credit_note') {
         await finalizeInvoice(tx, auth, id, body)
         return loadDocument(tx, auth, id)
+      }
+      // Online-Annahme: the customer may have answered or withdrawn while this draft was open.
+      const [origin] = await tx<{ sourceId: string | null; previousAccepted: boolean }[]>`
+        select d.source_document_id as "sourceId", exists (
+                 select 1 from document o left join offer_response r on r.document_id = o.id
+                 where o.id = d.previous_version_id
+                   and ((o.type = 'change_order' and o.status in ('accepted', 'partially_accepted'))
+                        or (r.decision = 'accepted' and r.withdrawn_at is null))) as "previousAccepted"
+        from document d where d.id = ${id}`
+      const withdrawn =
+        d.type === 'order_confirmation' ? await withdrawnOffer(tx, origin?.sourceId) : null
+      if (withdrawn) throw withdrawnError(withdrawn)
+      if (origin?.previousAccepted) {
+        throw new HttpError(
+          409,
+          'Der Kunde hat die vorige Version inzwischen angenommen. Diese neue Version kann sie nicht mehr ersetzen.',
+        )
       }
       if (!d.contactId) {
         throw new HttpError(400, 'Bitte zuerst einen Empfänger wählen.', {

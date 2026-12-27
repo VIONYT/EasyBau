@@ -21,12 +21,32 @@ const projectFields = {
   startDate: isoDate.nullish(),
   endDate: isoDate.nullish(),
   memberIds: z.array(id).max(200).optional(),
+  /** Abnahme, end of the Gewährleistung and due date of the Sicherheitseinbehalt (Fristenwächter). */
+  acceptedOn: isoDate.nullish(),
+  warrantyUntil: isoDate.nullish(),
+  retentionDueOn: isoDate.nullish(),
 }
 
 function checkDates(
-  value: { startDate?: string | null | undefined; endDate?: string | null | undefined },
+  value: {
+    startDate?: string | null | undefined
+    endDate?: string | null | undefined
+    acceptedOn?: string | null | undefined
+    warrantyUntil?: string | null | undefined
+    retentionDueOn?: string | null | undefined
+  },
   ctx: z.RefinementCtx,
 ) {
+  for (const field of ['warrantyUntil', 'retentionDueOn'] as const) {
+    const date = value[field]
+    if (value.acceptedOn && date && date < value.acceptedOn) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [field],
+        message: 'Das Datum darf nicht vor der Abnahme liegen.',
+      })
+    }
+  }
   if (value.startDate && value.endDate && value.endDate < value.startDate) {
     ctx.addIssue({
       code: 'custom',
@@ -87,6 +107,9 @@ export interface ProjectSummary {
 export interface ProjectDetail extends ProjectSummary {
   description: string | null
   site: z.infer<typeof projectSite>
+  acceptedOn: string | null
+  warrantyUntil: string | null
+  retentionDueOn: string | null
   createdAt: string
 }
 

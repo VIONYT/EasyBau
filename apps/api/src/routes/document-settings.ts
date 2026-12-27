@@ -40,7 +40,9 @@ import { todayOf } from './receivable-state.js'
  * and the Hinweisleiste for missing company data.
  */
 
-export const DEFAULT_DOCUMENT_SETTINGS: DocumentSettingsRequest = {
+type StoredDocumentSettings = DocumentSettingsRequest & Pick<DocumentSettings, 'defectTwoStep'>
+
+export const DEFAULT_DOCUMENT_SETTINGS: StoredDocumentSettings = {
   // DESIGN.md §7.4: Standard „Rechnungen an Personen“.
   laborShare: {
     invoice: { person: true, organization: false },
@@ -50,12 +52,14 @@ export const DEFAULT_DOCUMENT_SETTINGS: DocumentSettingsRequest = {
   fileNamePattern: DEFAULT_FILE_NAME_PATTERN,
   attachments: {},
   retiredAttachments: [],
+  defectTwoStep: true,
+  withdrawalNotice: null,
 }
 
 const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
-export async function documentSettings(tx: Tx): Promise<DocumentSettingsRequest> {
-  const [row] = await tx<{ documents: Partial<DocumentSettingsRequest> | null }[]>`
+export async function documentSettings(tx: Tx): Promise<StoredDocumentSettings> {
+  const [row] = await tx<{ documents: Partial<StoredDocumentSettings> | null }[]>`
     select settings -> 'documents' as documents from tenant where id = current_tenant_id()`
   return { ...DEFAULT_DOCUMENT_SETTINGS, ...(row?.documents ?? {}) }
 }
@@ -219,6 +223,8 @@ export function registerDocumentSettingsRoutes(app: FastifyInstance, services: S
         Object.entries(input.attachments).filter(([, list]) => list?.length),
       )
       const stored = {
+        // An app window from before an update does not know every setting: keep those.
+        ...(await documentSettings(tx)),
         ...input,
         attachments,
         retiredAttachments: [...new Set(input.retiredAttachments)],

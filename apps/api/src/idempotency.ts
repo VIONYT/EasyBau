@@ -62,7 +62,8 @@ export function idempotencyHooks(services: Services) {
     if (!idem || !request.auth) return payload
     const { tenantId, userId } = request.auth
     await withTenant(services.sql, { tenantId, userId }, async (tx) => {
-      if (reply.statusCode >= 500) {
+      // A response with a secret (link token) is never stored; a repeat simply makes a new one.
+      if (reply.statusCode >= 500 || idem.discard) {
         await tx`delete from idempotency_key where tenant_id = ${tenantId} and key = ${idem.key}`
         return
       }

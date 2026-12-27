@@ -52,6 +52,7 @@ const SIMPLE_FIELDS: Record<string, string> = {
   creditorNumber: 'creditor_number',
   einvoiceEmail: 'einvoice_email',
   einvoiceFormat: 'einvoice_format',
+  exemptionValidUntil: 'exemption_valid_until',
 }
 
 function columnsOf(input: UpdateContactRequest): Record<string, unknown> {
@@ -113,6 +114,7 @@ async function loadContact(
            trim_scale(construction_levy_percent)::text as "constructionLevyPercent",
            tax_mode as "taxMode", vat_id as "vatId", buyer_reference as "buyerReference",
            creditor_number as "creditorNumber", einvoice_email as "einvoiceEmail", einvoice_format as "einvoiceFormat",
+           to_char(exemption_valid_until, 'YYYY-MM-DD') as "exemptionValidUntil",
            updated_at as "updatedRaw", to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "updatedAt",
            to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
            to_char(blocked_until, 'YYYY-MM-DD') as "blockedUntil",

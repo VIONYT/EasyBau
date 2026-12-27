@@ -250,10 +250,12 @@ async function lockOpen(tx: Tx, auth: AuthContext, id: string) {
       createdBy: string | null
       sections: ReportSection[]
       templateKey: string
+      reportDate: string
+      data: Record<string, unknown>
     }[]
   >`
     select r.id, r.status, r.updated_at as "updatedAt", r.project_id as "projectId", r.created_by as "createdBy",
-           t.sections, t.key as "templateKey"
+           t.sections, t.key as "templateKey", to_char(r.report_date, 'YYYY-MM-DD') as "reportDate", r.data
     from report r join report_template t on t.id = r.template_id join project p on p.id = r.project_id
     where r.id = ${id} and ${projectVisibility(tx, auth)}
     for update of r`
@@ -647,6 +649,14 @@ export function registerReportRoutes(app: FastifyInstance, services: Services) {
                header_snapshot = ${tx.json((live?.header ?? null) as never)},
                template_snapshot = ${tx.json(current.sections as never)}
         where id = ${id}`
+      // Abnahmeprotokoll „Leistung abgenommen: ja“: the Abnahme starts Gewährleistung and Einbehalt.
+      const accepted = (current.data.accepted as { value?: boolean | null } | undefined)?.value
+      if (current.templateKey === 'acceptance_protocol' && accepted) {
+        await tx`update project set accepted_on = ${current.reportDate}::date
+                 where id = ${current.projectId} and accepted_on is null
+                   and coalesce(least(warranty_until, retention_due_on), ${current.reportDate}::date)
+                       >= ${current.reportDate}::date`
+      }
       // The photos become evidence: they can no longer be deleted or replaced.
       await tx`update file set is_evidence = true
                where id in (select file_id from report_photo where report_id = ${id}) and not is_evidence`

@@ -22,6 +22,7 @@ export interface QueuedEmail {
     | 'email_change'
     | 'security_notice'
     | 'notification'
+    | 'offer_confirmation'
   to: string
   subject: string
   text: string

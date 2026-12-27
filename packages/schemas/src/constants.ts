@@ -178,4 +178,15 @@ export const NOTIFICATION_KINDS = [
   'assignment_planned',
   'incoming_invoice',
   'report_deadline',
+  'defect_assigned',
+  'defect_fixed',
+  'defect_due',
+  'warranty_end',
+  'retention_due',
+  'exemption_expiring',
+  'offer_followup',
+  'offer_answered',
 ] as const
+
+/** Mängel: offen, behoben gemeldet (zweistufig), erledigt. */
+export const DEFECT_STATUSES = ['open', 'fixed', 'done'] as const

@@ -1,6 +1,6 @@
 import { isPushEndpoint } from '@easybau/config'
 import type { Tx } from '@easybau/db'
-import { dayworkDeadline, formatCents } from '@easybau/domain'
+import { dayworkDeadline, formatCents, remindOfDeadline } from '@easybau/domain'
 import { germanDate } from '@easybau/exports'
 import {
   invoiceListQuery,
@@ -22,6 +22,7 @@ import {
 } from '../context.js'
 import { HttpError, notFound, parse } from '../http.js'
 import { hitRateLimit, loadTenantContext } from '../security/sessions.js'
+import { type Deadline, defectReminders, loadDeadlines } from './deadlines.js'
 import { holidayDates } from './document-settings.js'
 import { queueEmail } from './email.js'
 import { todayIn } from './receivable-state.js'
@@ -113,14 +114,14 @@ export async function notify(
   }
 }
 
-/** Members of a project except the person who caused the event. */
+/** Members of a project except the person who caused the event (null: a customer, online). */
 export async function projectMembersExcept(
   tx: Tx,
   projectId: string,
-  userId: string,
+  userId: string | null,
 ): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
-    select user_id as id from project_member where project_id = ${projectId} and user_id <> ${userId}`
+    select user_id as id from project_member where project_id = ${projectId} and user_id is distinct from ${userId}::uuid`
   return rows.map((r) => r.id)
 }
 
@@ -205,6 +206,8 @@ async function refreshReportDeadlines(tx: Tx, auth: AuthContext, today: string):
     where s ->> 'type' = 'deadline'
       and (r.data -> (s ->> 'id') ->> 'date') between to_char(${today}::date - 7, 'YYYY-MM-DD')
                                                   and to_char(${today}::date + 1, 'YYYY-MM-DD')
+      -- Taken over into the Mängelliste: its defects remind of their own deadline.
+      and not exists (select 1 from defect f where f.source_report_id = r.id)
       and (r.created_by = ${auth.userId} or exists (
         select 1 from project_member m where m.project_id = r.project_id and m.user_id = ${auth.userId}))
     order by r.id, date`
@@ -215,6 +218,38 @@ async function refreshReportDeadlines(tx: Tx, auth: AuthContext, today: string):
       title: `${row.label ?? 'Frist'}: ${row.template}`,
       body: `${row.date < today ? 'Frist abgelaufen am' : 'Frist bis'} ${germanDate(row.date)}`,
       route: `/berichte/${row.id}`,
+    })
+  }
+}
+
+const DEADLINE_WORD: Record<Deadline['kind'], string> = {
+  warranty_end: 'Ende am',
+  retention_due: 'Fällig am',
+  exemption_expiring: 'Gültig bis',
+  offer_followup: 'Nachfassen ab',
+  defect_due: 'Frist bis',
+}
+
+/** Fristenwächter: what is due soon (or passed within a week), from the same source as the list. */
+async function refreshDeadlines(tx: Tx, auth: AuthContext, today: string): Promise<void> {
+  const deadlines = [
+    ...(await loadDeadlines(tx, auth, today)),
+    ...(await defectReminders(tx, auth)),
+  ]
+  for (const d of deadlines) {
+    if (!d.date || d.remind === null || !remindOfDeadline(d.date, today, d.remind)) continue
+    const body = [`${DEADLINE_WORD[d.kind]} ${germanDate(d.date)}`, d.detail]
+      .filter(Boolean)
+      .join(' · ')
+    // The date was changed since the last reminder: remind again.
+    await tx`delete from notification where user_id = ${auth.userId} and kind = ${d.kind}
+             and ref_id = ${d.id} and split_part(body, ' · ', 1) <> split_part(${body}, ' · ', 1)`
+    await notify(tx, auth.tenantId, [auth.userId], {
+      kind: d.kind,
+      refId: d.id,
+      title: d.title,
+      body,
+      route: d.route,
     })
   }
 }
@@ -316,6 +351,7 @@ async function remindMember(services: Services, tenantId: string, userId: string
     await refreshOverdue(tx, auth, today)
     await refreshDayworkDeadlines(tx, auth, today)
     await refreshReportDeadlines(tx, auth, today)
+    await refreshDeadlines(tx, auth, today)
     if (services.config.SMTP_ENABLED) await sendDigest(services, tx, tenantId, userId)
   })
 }
@@ -397,6 +433,7 @@ export function registerNotificationRoutes(
         await refreshOverdue(tx, auth, today)
         await refreshDayworkDeadlines(tx, auth, today)
         await refreshReportDeadlines(tx, auth, today)
+        await refreshDeadlines(tx, auth, today)
       }
       return list(tx, auth)
     })

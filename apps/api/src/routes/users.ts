@@ -162,6 +162,9 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     if (userId === auth.userId) throw new HttpError(409, 'Sie können sich nicht selbst entfernen.')
     await inTenant(services, auth, async (tx) => {
       await tx`delete from project_member where user_id = ${userId}`
+      // Open Mängel need someone new; until then the reminder goes to whoever recorded them.
+      await tx`update defect set assignee_user_id = null
+               where assignee_user_id = ${userId} and status <> 'done'`
       // Abwesenheiten are planning data about the person: they leave with the membership.
       await tx`delete from absence where user_id = ${userId}`
       await tx`delete from push_subscription where user_id = ${userId}`

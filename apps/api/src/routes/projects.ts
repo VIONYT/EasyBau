@@ -53,6 +53,9 @@ async function loadProject(
 ): Promise<(ProjectDetail & { etag: string }) | null> {
   const [row] = await tx<(ProjectDetail & { updatedRaw: Date })[]>`
     select ${SUMMARY_COLUMNS(tx)}, p.description, p.updated_at as "updatedRaw",
+           to_char(p.accepted_on, 'YYYY-MM-DD') as "acceptedOn",
+           to_char(p.warranty_until, 'YYYY-MM-DD') as "warrantyUntil",
+           to_char(p.retention_due_on, 'YYYY-MM-DD') as "retentionDueOn",
            to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
            json_build_object('street', p.site_street, 'streetExtra', p.site_street_extra,
                              'postalCode', p.site_postal_code, 'city', p.site_city,
@@ -76,6 +79,9 @@ function columnsOf(input: UpdateProjectRequest): Record<string, unknown> {
   if (input.startDate !== undefined) columns.start_date = input.startDate
   if (input.endDate !== undefined) columns.end_date = input.endDate
   if (input.number !== undefined) columns.number = input.number
+  if (input.acceptedOn !== undefined) columns.accepted_on = input.acceptedOn
+  if (input.warrantyUntil !== undefined) columns.warranty_until = input.warrantyUntil
+  if (input.retentionDueOn !== undefined) columns.retention_due_on = input.retentionDueOn
   if (input.site) {
     columns.site_street = input.site.street ?? null
     columns.site_street_extra = input.site.streetExtra ?? null
@@ -120,6 +126,9 @@ async function replaceMembers(
   // Removed from the team = no longer planned there (past Einsätze stay as history).
   await tx`delete from schedule_assignment where project_id = ${projectId}
            and user_id <> all(${[...new Set(memberIds)]}::uuid[]) and end_date >= ${todayOf(tx)}::date`
+  // Their open Mängel need someone new (the reminder then goes to the recorder).
+  await tx`update defect set assignee_user_id = null where project_id = ${projectId} and status <> 'done'
+           and assignee_user_id <> all(${[...new Set(memberIds)]}::uuid[])`
   for (const userId of new Set(memberIds)) {
     await tx`insert into project_member (tenant_id, project_id, user_id) values (${tenantId}, ${projectId}, ${userId})`
   }
@@ -258,10 +267,20 @@ export function registerProjectRoutes(app: FastifyInstance, services: Services) 
     const input = parse(updateProjectRequest, request.body)
     const project = await inTenant(services, auth, async (tx) => {
       const [current] = await tx<
-        { updatedAt: Date; startDate: string | null; endDate: string | null }[]
+        {
+          updatedAt: Date
+          startDate: string | null
+          endDate: string | null
+          acceptedOn: string | null
+          warrantyUntil: string | null
+          retentionDueOn: string | null
+        }[]
       >`
         select p.updated_at as "updatedAt", to_char(p.start_date, 'YYYY-MM-DD') as "startDate",
-               to_char(p.end_date, 'YYYY-MM-DD') as "endDate"
+               to_char(p.end_date, 'YYYY-MM-DD') as "endDate",
+               to_char(p.accepted_on, 'YYYY-MM-DD') as "acceptedOn",
+               to_char(p.warranty_until, 'YYYY-MM-DD') as "warrantyUntil",
+               to_char(p.retention_due_on, 'YYYY-MM-DD') as "retentionDueOn"
         from project p where p.id = ${id} and ${visibility(tx, auth)} for update`
       if (!current) throw notFound('Das Projekt')
       checkIfMatch(request.headers['if-match'], current.updatedAt)
@@ -271,6 +290,15 @@ export function registerProjectRoutes(app: FastifyInstance, services: Services) 
         throw new HttpError(400, 'Die Eingaben sind unvollständig oder ungültig.', {
           endDate: 'Das Ende darf nicht vor dem Beginn liegen.',
         })
+      }
+      const merged = { ...current, ...input }
+      for (const field of ['warrantyUntil', 'retentionDueOn'] as const) {
+        const date = merged[field]
+        if (date && merged.acceptedOn && date < merged.acceptedOn) {
+          throw new HttpError(400, 'Die Eingaben sind unvollständig oder ungültig.', {
+            [field]: 'Das Datum darf nicht vor der Abnahme liegen.',
+          })
+        }
       }
       await checkReferences(tx, input)
       const columns = columnsOf(input)

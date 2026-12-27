@@ -1,6 +1,12 @@
-import { formatUnitQuantity, germanDate, type LetterheadValues } from '@easybau/domain'
+import {
+  defectNumber,
+  formatUnitQuantity,
+  germanDate,
+  type LetterheadValues,
+} from '@easybau/domain'
 import type {
   ChecklistValue,
+  DefectDetail,
   EquipmentValue,
   MeasurementSheetDetail,
   MeasurementValue,
@@ -466,5 +472,76 @@ export function reportLetter(
       watermark: report.status === 'draft' ? 'ENTWURF' : null,
     }),
     body: { ...EMPTY_BODY, heading: title, subject: null, small: [], blocks },
+  }
+}
+
+// ---- Mängelliste --------------------------------------------------------------------------------
+
+const DEFECT_STATUS: Record<DefectDetail['status'], string> = {
+  open: 'offen',
+  fixed: 'behoben gemeldet',
+  done: 'erledigt',
+}
+
+/** Mängelliste of a project, or of one responsible person or Nachunternehmer (then addressed to it). */
+export function defectLetter(
+  list: {
+    project: { number: string | null; name: string; site: string | null }
+    /** Whose defects these are; null = all of the project. */
+    assignee: string | null
+    today: string
+    defects: (DefectDetail & { photoPaths: string[] })[]
+  },
+  ctx: SiteLetterContext,
+): SiteLetter {
+  const blocks: LetterBlock[] = []
+  if (!list.defects.length) blocks.push({ kind: 'text', text: 'Keine offenen Mängel.' })
+  for (const d of list.defects) {
+    blocks.push(
+      { kind: 'heading', text: `${defectNumber(d.number ?? 0)} · ${d.title}` },
+      {
+        kind: 'facts',
+        rows: [
+          ...(d.location ? [{ label: 'Ort', value: d.location }] : []),
+          { label: 'Frist', value: d.dueOn ? germanDate(d.dueOn) : '–' },
+          ...(list.assignee ? [] : [{ label: 'Zuständig', value: d.assignee?.name ?? '–' }]),
+          { label: 'Stand', value: DEFECT_STATUS[d.status] },
+          { label: 'Festgestellt am', value: timestamp(d.createdAt) },
+          ...(d.note ? [{ label: 'Rückmeldung', value: d.note }] : []),
+        ],
+      },
+    )
+    if (d.description) blocks.push({ kind: 'text', text: d.description })
+    if (d.photoPaths.length)
+      blocks.push({
+        kind: 'images',
+        items: d.photoPaths.map((path) => ({ path, caption: null })),
+      })
+    const missing = d.photos.length - d.photoPaths.length
+    if (missing)
+      blocks.push({
+        kind: 'text',
+        text: `${missing} weitere${missing === 1 ? 's Foto' : ' Fotos'} in der Projektablage.`,
+      })
+  }
+  return {
+    ...letterFrame({
+      issuerName: ctx.issuerName,
+      layout: ctx.layout,
+      values: ctx.values,
+      recipient: ctx.recipient,
+      info: [
+        { label: 'Datum', value: germanDate(list.today) },
+        {
+          label: 'Projekt',
+          value: [list.project.number, list.project.name].filter(Boolean).join(' · '),
+        },
+        ...(list.project.site ? [{ label: 'Baustelle', value: list.project.site }] : []),
+        { label: 'Anzahl', value: String(list.defects.length) },
+      ],
+      title: `Mängelliste ${list.project.name}`,
+      watermark: null,
+    }),
+    body: { ...EMPTY_BODY, heading: 'Mängelliste', subject: list.project.name, small: [], blocks },
   }
 }

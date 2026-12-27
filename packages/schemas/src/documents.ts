@@ -11,6 +11,7 @@ import {
   TAX_MODES,
 } from './constants.js'
 import type { LetterheadLayout } from './letterhead.js'
+import type { DocumentOffer } from './offers.js'
 import type { Receivable } from './receivables.js'
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number]
@@ -601,6 +602,8 @@ export interface DocumentDetail extends DocumentSummary {
     receipt: { name: string; signedAt: string; signatureAssetId: string } | null
     billedIn: { id: string; number: string } | null
   } | null
+  /** Online-Annahme: link, answer and withdrawal (finished Angebote/Nachträge, on an AB its Angebot). */
+  offer: DocumentOffer | null
   /** Change orders: main contract, reason. */
   changeOrderInfo: {
     contractId: string
