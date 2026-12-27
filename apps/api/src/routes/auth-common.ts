@@ -59,17 +59,18 @@ export function clearChallengeCookie(reply: FastifyReply, services: Services) {
 export const RECENT_LOGIN_MINUTES = 30
 
 /**
- * Adding or removing a second factor needs a fresh sign-in: a stolen or forgotten session alone
+ * Adding or removing a second factor or an OIDC link needs a fresh sign-in: a stolen or forgotten session alone
  * must not register the attacker's own passkey or remove the owner's (security audit run-1).
  */
 export async function requireRecentLogin(services: Services, sessionId: string): Promise<void> {
   const [row] = await services.sql<{ recent: boolean }[]>`
-    select created_at > now() - make_interval(mins => ${RECENT_LOGIN_MINUTES}) as recent
+    select coalesce(provider_auth_at, created_at)
+             > now() - make_interval(mins => ${RECENT_LOGIN_MINUTES}) as recent
     from user_session where id = ${sessionId}`
   if (!row?.recent) {
     throw new HttpError(
       403,
-      'Bitte melden Sie sich zur Sicherheit neu an, bevor Sie den zweiten Faktor ändern.',
+      'Bitte melden Sie sich zur Sicherheit mit Passwort oder Passkey neu an, bevor Sie Ihre Anmeldung ändern.',
     )
   }
 }
@@ -133,6 +134,7 @@ export async function finishLogin(
     requestedTenantId?: string | null | undefined
     mfaVerified: boolean
     method: string
+    providerAuthTime?: number
   },
 ): Promise<LoginResponse> {
   const memberships = await listMemberships(services.sql, input.userId)
@@ -146,6 +148,7 @@ export async function finishLogin(
     userAgent: request.headers['user-agent'],
     ttlDays: services.config.SESSION_TTL_DAYS,
     mfaVerified: input.mfaVerified,
+    providerAuthTime: input.providerAuthTime,
   })
   await audit(services, membership.tenantId, input.userId, `login:${input.method}`)
   if (await rememberDevice(services, request, reply, input.userId)) {
@@ -159,10 +162,16 @@ export async function finishLogin(
   }
 }
 
-export type ChallengePurpose = 'mfa_login' | 'passkey_login' | 'webauthn_register'
+export type ChallengePurpose =
+  | 'mfa_login'
+  | 'passkey_login'
+  | 'webauthn_register'
+  | 'oidc_login'
+  | 'oidc_link'
 
 export interface ChallengeRow {
   id: string
+  purpose: ChallengePurpose
   userId: string | null
   requestedTenantId: string | null
   challenge: string | null
@@ -196,15 +205,15 @@ export async function createChallenge(
 export async function useChallenge(
   services: Services,
   request: FastifyRequest,
-  purpose: ChallengePurpose,
+  ...purposes: ChallengePurpose[]
 ): Promise<ChallengeRow> {
   const handle = request.cookies[challengeCookieName(services.config.COOKIE_SECURE)]
   const expired = new HttpError(401, 'Die Anmeldung ist abgelaufen. Bitte erneut anmelden.')
   if (!handle) throw expired
   const [row] = await services.sql<ChallengeRow[]>`
     update auth_challenge set attempts = attempts + 1
-    where token_hash = ${sha256(handle)} and purpose = ${purpose} and expires_at > now()
-    returning id, user_id as "userId", requested_tenant_id as "requestedTenantId", challenge, attempts`
+    where token_hash = ${sha256(handle)} and purpose = any(${purposes}) and expires_at > now()
+    returning id, purpose, user_id as "userId", requested_tenant_id as "requestedTenantId", challenge, attempts`
   if (!row) throw expired
   if (row.attempts > MAX_CHALLENGE_ATTEMPTS) {
     await services.sql`delete from auth_challenge where id = ${row.id}`

@@ -208,10 +208,14 @@ export function registerAuthRoutes(app: FastifyInstance, services: Services) {
              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
              to_char(last_used_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "lastUsedAt"
       from webauthn_credential where user_id = ${auth.userId} order by created_at`
+    const [link] = await sql<{ linkedAt: string }[]>`
+      select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "linkedAt"
+      from oidc_identity where user_id = ${auth.userId} and issuer = ${services.oidc?.issuer ?? null}`
     return {
       totpEnabled: auth.totpEnabled,
       credentials,
       mfaRequired: services.config.REQUIRE_ADMIN_MFA && auth.roleKey === 'admin',
+      oidc: services.oidc && { name: services.oidc.name, linkedAt: link?.linkedAt ?? null },
     }
   })
 

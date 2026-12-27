@@ -145,6 +145,30 @@ describe('secrets', () => {
     expect(() => loadConfig({ ...base, UPLOAD_MAX_MB: '0' })).toThrow(/UPLOAD_MAX_MB/)
   })
 
+  it('keeps OIDC off unless complete and accepts only a https issuer', () => {
+    const oidc = {
+      ...base,
+      OIDC_ISSUER: 'https://auth.example.de/oidc',
+      OIDC_CLIENT_ID: 'easybau',
+      OIDC_CLIENT_SECRET: 'geheim',
+    }
+    expect(loadConfig(base).OIDC_ISSUER).toBeUndefined()
+    const config = loadConfig({ ...oidc, OIDC_NAME: '' })
+    expect([config.OIDC_ISSUER, config.OIDC_NAME, config.OIDC_TRUST_MFA]).toEqual([
+      'https://auth.example.de/oidc',
+      'SSO',
+      false,
+    ])
+    expect(() => loadConfig({ ...oidc, OIDC_CLIENT_SECRET: '' })).toThrow(/OIDC_CLIENT_SECRET/)
+    expect(() => loadConfig({ ...oidc, OIDC_ISSUER: 'http://auth.example.de' })).toThrow(/https/)
+    expect(() =>
+      loadConfig({
+        ...oidc,
+        OIDC_ISSUER: 'https://auth.example.de/oidc/.well-known/openid-configuration',
+      }),
+    ).toThrow(/ohne/)
+  })
+
   it('needs PUBLIC_URL for push', () => {
     expect(() => loadConfig({ ...base, PUSH_ENABLED: 'true' })).toThrow(/PUBLIC_URL/)
     expect(

@@ -100,6 +100,39 @@ Danach `https://<APP_DOMAIN>` öffnen, den Code eingeben, die Firma und das erst
 - Hat eine Person ihren Schlüssel und ihr Handy verloren, kann ein Admin unter „Benutzer“ den zweiten Faktor zurücksetzen. Der letzte Admin einer Firma kann nicht entfernt werden.
 - Nur für lokale Tests ohne HTTPS: `COOKIE_SECURE=false`.
 
+### Anmeldung über einen OIDC-Anbieter (optional)
+
+Wer schon einen Anmeldedienst mit OpenID Connect betreibt ([VoidAuth](https://voidauth.app), Authentik, Keycloak …), kann ihn zusätzlich zur Anmeldung mit Passwort anbieten ([ADR 0014](../adr/0014-anmeldung-oidc.md)). Standard: aus.
+
+1. Beim Anbieter eine App anlegen. In VoidAuth auf der OIDC-Seite im Adminbereich:
+   - Client ID: `easybau`, Client Secret: erzeugen lassen
+   - Redirect URLs: `<PUBLIC_URL>/anmelden/oidc`, z. B. `https://bau.example.de/anmelden/oidc`
+   - Auth Method: **Client Secret Basic**, Response Types: `code`, Grant Types: `authorization_code`
+   - Empfohlen: **MFA Required** einschalten und **Groups** auf die Personen beschränken, die EasyBau nutzen.
+2. In der `.env` eintragen und den Stack neu starten:
+
+   ```bash
+   OIDC_ISSUER=https://auth.example.de/oidc
+   OIDC_CLIENT_ID=easybau
+   OIDC_CLIENT_SECRET=…
+   OIDC_NAME=VoidAuth
+   ```
+
+   `OIDC_ISSUER` muss genau dem „Issuer“ des Anbieters entsprechen (ohne `/.well-known/…`, auf den Schrägstrich am Ende achten). Er steht im Dokument `<Issuer>/.well-known/openid-configuration`.
+3. Jede Person meldet sich einmal mit Passwort an und klickt unter **Sicherheit** auf **Mit VoidAuth verknüpfen**. Danach geht die Anmeldung über **Mit VoidAuth anmelden**.
+
+Gut zu wissen:
+
+- **Niemand kommt nur über den Anbieter hinein.** Zugänge entstehen weiter per Einladung; ein Konto beim Anbieter, das niemand verknüpft hat, wird abgewiesen. E-Mail-Adresse und Gruppen des Anbieters fragt EasyBau nicht ab.
+- **Zweiter Faktor:** Wer in EasyBau einen eingerichtet hat, wird auch nach der Anmeldung beim Anbieter danach gefragt. Mit `OIDC_TRUST_MFA=true` entfällt diese Abfrage; das ist nur sinnvoll, wenn der Anbieter selbst einen zweiten Faktor verlangt. Admins müssen trotzdem einen eigenen zweiten Faktor einrichten, weil ihr Passwort weiter gilt.
+- **Ausscheiden:** Eine Sperre beim Anbieter beendet keine laufende Sitzung und sperrt das Passwort nicht. Personen immer auch in EasyBau unter **Benutzer** entfernen.
+- **Abmelden** in EasyBau meldet nicht beim Anbieter ab. Auf gemeinsam genutzten Geräten dort ebenfalls abmelden.
+- **Passkeys, Authenticator-App und Verknüpfung ändern:** Liegt die Anmeldung beim Anbieter länger als 30 Minuten zurück, verlangt EasyBau dafür zuerst eine Anmeldung mit Passwort oder Passkey.
+- **Verknüpfung lösen:** die Person selbst unter **Sicherheit** oder ein Admin unter **Benutzer › 2FA zurücksetzen**.
+- Der Container `app` muss die Adresse des Anbieters per HTTPS mit gültigem Zertifikat erreichen; `http://` wird abgelehnt. ID-Tokens müssen mit einem öffentlichen Schlüssel signiert sein (RS256, ES256 …), nicht mit HS256.
+- Fällt der Anbieter aus, funktioniert die Anmeldung mit Passwort oder Passkey weiter. Die Ursache eines Fehlers steht im Log (`OIDC request failed`, z. B. `ENOTFOUND`, ein Zertifikatsfehler oder `invalid_client` bei falschem Geheimnis).
+- Nach einem Wechsel des Anbieters (`OIDC_ISSUER`) muss jede Person neu verknüpfen.
+
 ## 4. Dateien (Projektablage)
 
 - Anwendungsabfragen laufen über einen eigenen Datenbank-Login ohne Superuser-Rechte (`opc_runtime_<datenbank>`), den der Server beim Start anlegt; das Passwort wird aus `APP_SECRET` abgeleitet. Bei einer externen Datenbank, deren Administrator keine Rollen anlegen darf, den Login selbst anlegen (Mitglied von `opc_app`) und als `DATABASE_RUNTIME_URL` angeben ([ADR 0013](../adr/0013-datenbank-login-ohne-superuser.md)). Ebenso für die Job-Warteschlange: Login `opc_jobs_<datenbank>` mit eigenem Schema (`CREATE SCHEMA jobs AUTHORIZATION …`) als `DATABASE_JOBS_URL`.

@@ -87,6 +87,7 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
              json_build_object('key', r.key, 'name', r.name, 'access', r.access) as role,
              (u.totp_enabled_at is not null) as "totpEnabled",
              (select count(*)::int from webauthn_credential w where w.user_id = u.id) as "webauthnCount",
+             exists (select 1 from oidc_identity o where o.user_id = u.id) as "oidcLinked",
              to_char(u.last_login_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "lastLoginAt",
              (u.id = ${auth.userId}) as "isSelf",
              to_char(m.valid_until, 'YYYY-MM-DD') as "validUntil",
@@ -179,7 +180,7 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     return reply.status(204).send()
   })
 
-  // Lost phone / key: an admin resets the second factors – only for logins that belong to
+  // Lost phone / key: an admin resets the second factors and the OIDC link – only for logins that belong to
   // this company alone, so no company can weaken the security of another one.
   app.post('/api/v1/users/:userId/reset-mfa', async (request, reply) => {
     const auth = requirePermission(request, 'users.manage')
@@ -204,10 +205,11 @@ export function registerUserRoutes(app: FastifyInstance, services: Services) {
     await sql`update app_user set totp_secret_enc = null, totp_pending_secret_enc = null, totp_enabled_at = null,
               totp_last_step = null where id = ${userId}`
     await sql`delete from webauthn_credential where user_id = ${userId}`
+    const unlinked = await sql`delete from oidc_identity where user_id = ${userId}`
     await sql`delete from user_session where user_id = ${userId}`
     await audit(services, auth.tenantId, auth.userId, 'mfa_reset', userId)
     await securityNotice(services, userId, 'Zweiter Faktor zurückgesetzt', [
-      `${auth.displayName} hat am ${noticeTime()} alle zweiten Faktoren Ihrer Anmeldung bei ${services.config.APP_NAME} entfernt (Authenticator-App, Sicherheitsschlüssel, Passkeys). Alle Sitzungen wurden beendet; bitte richten Sie nach der nächsten Anmeldung wieder einen zweiten Faktor ein.`,
+      `${auth.displayName} hat am ${noticeTime()} alle zweiten Faktoren Ihrer Anmeldung bei ${services.config.APP_NAME} entfernt (Authenticator-App, Sicherheitsschlüssel, Passkeys)${unlinked.count ? ' und die Verknüpfung mit dem Anmeldedienst' : ''}. Alle Sitzungen wurden beendet; bitte richten Sie nach der nächsten Anmeldung wieder einen zweiten Faktor ein.`,
       '',
       'Wenn Sie das nicht veranlasst haben, wenden Sie sich bitte sofort an die Administration Ihrer Firma.',
     ])

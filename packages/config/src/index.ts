@@ -127,6 +127,31 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   WEATHER_URL: z.url().default('https://api.brightsky.dev'),
+  /**
+   * Anmeldung über einen OpenID-Connect-Anbieter (optional, ADR 0014), e.g. VoidAuth, Authentik,
+   * Keycloak. All three of issuer, client ID and secret are needed. Only https: the client secret
+   * and the proof of identity travel to and from this address.
+   */
+  OIDC_ISSUER: z
+    .url({
+      protocol: /^https$/,
+      error: 'muss die https-Adresse des Anbieters sein, z. B. https://auth.example.de/oidc',
+    })
+    .refine((v) => !v.includes('/.well-known/'), 'bitte ohne /.well-known/openid-configuration')
+    .transform((v) => new URL(v).href)
+    .optional(),
+  OIDC_CLIENT_ID: z.string().min(1).optional(),
+  OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Name on the button „Mit … anmelden“; longer names do not fit on a phone. */
+  OIDC_NAME: z.string().trim().min(1).max(25).default('SSO'),
+  /**
+   * true: after signing in at the provider the own second factor (app, security key) is not asked
+   * again. Only sensible if the provider itself demands one for this application.
+   */
+  OIDC_TRUST_MFA: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** How often the mailboxes are checked, in minutes. */
   INCOMING_MAIL_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
   /**
@@ -236,6 +261,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   ) {
     throw new ConfigError(
       'Invalid configuration:\n  - PASSWORD_PEPPER_PREVIOUS: muss sich von PASSWORD_PEPPER unterscheiden',
+    )
+  }
+  if (parsed.data.OIDC_ISSUER && (!parsed.data.OIDC_CLIENT_ID || !parsed.data.OIDC_CLIENT_SECRET)) {
+    throw new ConfigError(
+      'Invalid configuration:\n  - OIDC_CLIENT_ID/OIDC_CLIENT_SECRET: erforderlich mit OIDC_ISSUER (Zugangsdaten der App beim Anbieter)',
     )
   }
   if (parsed.data.PUSH_ENABLED && !parsed.data.PUBLIC_URL) {

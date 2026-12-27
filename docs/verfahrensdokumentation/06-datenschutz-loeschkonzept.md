@@ -21,7 +21,7 @@
 
 | Schutzziel | Durch EasyBau | Durch Sie |
 |---|---|---|
-| Zutritt / Zugang | Anmeldung mit argon2id-Passwörtern, Sperre nach Fehlversuchen, zweiter Faktor (für Admins Pflicht), Sitzung nur im HttpOnly-Cookie | Serverraum/Rechenzentrum: [[…]]; Server-Zugang nur per SSH-Schlüssel: [[…]] |
+| Zutritt / Zugang | Anmeldung mit argon2id-Passwörtern, Sperre nach Fehlversuchen, zweiter Faktor (für Admins Pflicht), Sitzung nur im HttpOnly-Cookie | Serverraum/Rechenzentrum: [[…]]; Server-Zugang nur per SSH-Schlüssel: [[…]]; ggf. eigener Anmeldedienst (OIDC): [[…]] |
 | Zugriff | Rollen und Rechte serverseitig geprüft; Baustellenrollen ohne Preise und Forderungen; Prüferzugang befristet | Rechtevergabe nach Bedarf, Überprüfung [[…]] |
 | Trennung | Mandantentrennung in der Datenbank (Row Level Security) | – |
 | Weitergabe | Nur HTTPS (Caddy, automatische Zertifikate); Sicherung außer Haus verschlüsselt (restic) | sichere Übergabe der Exporte an die Steuerberatung: [[…]] |
@@ -43,7 +43,7 @@ Auftragsverarbeiter (Art. 28 DSGVO), mit denen ein AV-Vertrag nötig ist: [[Host
 | Kontakt steht in festgeschriebenen Belegen oder Eingangsrechnungen | **Sperre bis Fristende**: Ende = spätestes Aufbewahrungsende der archivierten Originale, in denen der Kontakt steht (bzw. Jahresende + Aufbewahrungsjahre der Firma). Gesperrte Kontakte sind nicht änder- und nicht mehr für neue Projekte/Dokumente verwendbar. |
 | Sperrfrist abgelaufen | Der Hintergrunddienst anonymisiert den Kontakt am Folgetag automatisch (täglich 05:07 Uhr). |
 | Auskunft (Art. 15) / Datenübertragbarkeit (Art. 20) | **Auskunft herunterladen** im Kontakt: alle gespeicherten Daten als Datei; die Auskunft wird im Änderungsprotokoll vermerkt. |
-| Mitarbeitende / Benutzerkonten | Auskunft: unter **Sicherheit › Meine Daten** (selbst) oder **Benutzer › Auskunft (DSGVO)**. Löschen: **Benutzer › Entfernen**; gehört der Zugang danach zu keiner Firma mehr, werden Passwort, zweiter Faktor, Passkeys, Sitzungen, Geräte und die E-Mail-Adresse gelöscht. Der Name bleibt im Änderungsprotokoll und in Unterschriften (GoBD-Nachvollziehbarkeit, Beweisfunktion). |
+| Mitarbeitende / Benutzerkonten | Auskunft: unter **Sicherheit › Meine Daten** (selbst) oder **Benutzer › Auskunft (DSGVO)**. Löschen: **Benutzer › Entfernen**; gehört der Zugang danach zu keiner Firma mehr, werden Passwort, zweiter Faktor, Passkeys, die Verknüpfung mit einem Anmeldedienst (OIDC), Sitzungen, Geräte und die E-Mail-Adresse gelöscht. Der Name bleibt im Änderungsprotokoll und in Unterschriften (GoBD-Nachvollziehbarkeit, Beweisfunktion). |
 
 Wer Löschungen und Auskünfte bearbeitet: [[…]]. Frist für die Antwort: ein Monat (Art. 12 Abs. 3).
 

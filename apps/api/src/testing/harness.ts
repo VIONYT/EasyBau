@@ -30,6 +30,8 @@ export async function createHarness(
     push?: boolean
     /** WEATHER_ENABLED with this replacement for the requests to Bright Sky. */
     weather?: typeof fetch
+    /** OIDC_* (VoidAuth …) with this replacement for the requests to the provider. */
+    oidc?: { fetch: typeof fetch; trustMfa?: boolean }
     /** E-invoice validator; default: real KoSIT at KOSIT_URL, otherwise a stub that accepts. */
     einvoiceValidator?: EinvoiceValidator | null
     /** WORM archive; default none (originals only in the files volume). */
@@ -75,8 +77,18 @@ export async function createHarness(
       ...(options.mailboxConnector ? { INCOMING_MAIL_ENABLED: true } : {}),
       ...(options.push ? { PUSH_ENABLED: true } : {}),
       ...(options.weather ? { WEATHER_ENABLED: true, WEATHER_URL: 'https://weather.test' } : {}),
+      ...(options.oidc
+        ? {
+            OIDC_ISSUER: 'https://auth.test/oidc',
+            OIDC_CLIENT_ID: 'easybau',
+            OIDC_CLIENT_SECRET: 'geheim+geheim',
+            OIDC_NAME: 'VoidAuth',
+            OIDC_TRUST_MFA: options.oidc.trustMfa ?? false,
+          }
+        : {}),
     },
     ...(options.weather ? { weatherFetch: options.weather } : {}),
+    ...(options.oidc ? { oidcFetch: options.oidc.fetch } : {}),
     ...(options.mailboxConnector ? { mailboxConnector: options.mailboxConnector } : {}),
     storage: new FsObjectStore(storageDir),
     isReady: async () => true,

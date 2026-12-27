@@ -31,13 +31,17 @@ export async function createSession(
     userAgent?: string | undefined
     ttlDays: number
     mfaVerified: boolean
+    /** Sign-in at the OIDC provider (epoch seconds), possibly long ago; see `requireRecentLogin`. */
+    providerAuthTime?: number | undefined
   },
 ): Promise<string> {
   const token = randomToken()
   await sql`
-    insert into user_session (user_id, token_hash, active_tenant_id, user_agent, mfa_verified, expires_at)
+    insert into user_session (user_id, token_hash, active_tenant_id, user_agent, mfa_verified, expires_at,
+                              provider_auth_at)
     values (${input.userId}, ${sha256(token)}, ${input.tenantId}, ${input.userAgent?.slice(0, 300) ?? null},
-            ${input.mfaVerified}, now() + make_interval(days => ${input.ttlDays}))`
+            ${input.mfaVerified}, now() + make_interval(days => ${input.ttlDays}),
+            to_timestamp(${input.providerAuthTime ?? null}::float8))`
   return token
 }
 

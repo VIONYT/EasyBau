@@ -27,6 +27,10 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     select name as "Name", to_char(created_at at time zone 'Europe/Berlin', ${sql.unsafe(TS)}) as "Angelegt",
            to_char(last_used_at at time zone 'Europe/Berlin', ${sql.unsafe(TS)}) as "Zuletzt verwendet"
     from webauthn_credential where user_id = ${userId} order by created_at`
+  const oidc = await sql`
+    select issuer as "Anbieter", subject as "Kennung beim Anbieter",
+           to_char(created_at at time zone 'Europe/Berlin', ${sql.unsafe(TS)}) as "Verknüpft"
+    from oidc_identity where user_id = ${userId}`
   const sessions = await sql`
     select user_agent as "Browser", to_char(created_at at time zone 'Europe/Berlin', ${sql.unsafe(TS)}) as "Seit",
            to_char(last_seen_at at time zone 'Europe/Berlin', ${sql.unsafe(TS)}) as "Zuletzt aktiv"
@@ -88,6 +92,7 @@ async function userReport(sql: Sql, tx: Tx, userId: string): Promise<Record<stri
     },
     Zugang: account,
     'Sicherheitsschlüssel und Passkeys': keys,
+    'Anmeldung über OIDC-Anbieter': oidc,
     'Aktive Sitzungen': sessions,
     'Bekannte Geräte': devices,
     Mitgliedschaft: membership ?? null,
@@ -124,6 +129,7 @@ export async function eraseOrphanLogin(sql: Sql, userId: string): Promise<boolea
     select count(*)::int as n from user_memberships(${userId})`
   if ((left?.n ?? 0) > 0) return false
   await sql`delete from webauthn_credential where user_id = ${userId}`
+  await sql`delete from oidc_identity where user_id = ${userId}`
   await sql`delete from user_session where user_id = ${userId}`
   await sql`delete from known_device where user_id = ${userId}`
   await sql`delete from account_token where user_id = ${userId}`

@@ -3,9 +3,10 @@ import { Button } from '@easybau/ui'
 import { useState } from 'react'
 import { api } from '../api'
 import { Field, FormError, optional, useForm, value } from '../forms'
-import { t } from '../i18n'
+import { t, tf } from '../i18n'
 import { loginWithKeyAsSecondFactor, loginWithPasskey, webauthnSupported } from '../webauthn'
 import { ForgotPassword } from './account'
+import { goToOidcProvider } from './oidc'
 
 export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
   const form = useForm(
@@ -108,12 +109,28 @@ export function SetupScreen({ onDone }: { onDone: (me: Me) => void }) {
   )
 }
 
-export function LoginScreen({ appName, onDone }: { appName: string; onDone: (me: Me) => void }) {
+export function LoginScreen({
+  appName,
+  oidcName,
+  initialMethods,
+  onDone,
+}: {
+  appName: string
+  /** OIDC provider of this installation (ADR 0014), null = none. */
+  oidcName: string | null
+  /** Back from the provider, only the second factor is missing. */
+  initialMethods?: MfaMethod[] | undefined
+  onDone: (me: Me) => void
+}) {
   // After a correct password the server keeps a pending login (HttpOnly cookie) for the 2nd step.
-  const [methods, setMethods] = useState<MfaMethod[] | null>(null)
+  const [methods, setMethods] = useState<MfaMethod[] | null>(initialMethods ?? null)
   const [keyError, setKeyError] = useState<string | null>(null)
   const [keyBusy, setKeyBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
+  const oidc = useForm(
+    () => goToOidcProvider('login'),
+    () => undefined,
+  )
 
   const handle = (result: LoginResponse) => {
     if (result.status === 'ok') onDone(result.me)
@@ -218,9 +235,17 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (me:
             <button type="button" className="link-button" onClick={() => setForgot(true)}>
               {t('account.forgot.link')}
             </button>
+            {oidcName || webauthnSupported() ? <p className="divider">{t('auth.or')}</p> : null}
+            {oidcName ? (
+              <form onSubmit={oidc.onSubmit}>
+                <FormError>{oidc.error}</FormError>
+                <Button type="submit" variant="ghost" width="full" disabled={oidc.busy}>
+                  {tf('auth.oidc', { name: oidcName })}
+                </Button>
+              </form>
+            ) : null}
             {webauthnSupported() ? (
               <div className="stack">
-                <p className="divider">{t('auth.or')}</p>
                 <FormError>{keyError}</FormError>
                 <Button
                   type="button"

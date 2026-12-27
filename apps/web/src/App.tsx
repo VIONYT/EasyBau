@@ -1,4 +1,4 @@
-import type { Me, SetupStatus } from '@easybau/schemas'
+import type { Me, MfaMethod, SetupStatus } from '@easybau/schemas'
 import { useEffect, useState } from 'react'
 import { ApiError, api } from './api'
 import { t } from './i18n'
@@ -6,28 +6,32 @@ import { clearOfflineData, setOfflineOwner } from './offline/client'
 import { EmailChangeScreen, EmailVerifyScreen, PasswordResetScreen } from './screens/account'
 import { LoginScreen, SetupScreen } from './screens/auth'
 import { InvitationScreen } from './screens/invitation'
+import { OIDC_CALLBACK_PATH, OidcCallbackScreen } from './screens/oidc'
 import { Workspace } from './screens/workspace'
 
 type State =
   | { screen: 'loading' }
   | { screen: 'error'; message: string }
   | { screen: 'setup' }
-  | { screen: 'login' }
+  | { screen: 'login'; methods?: MfaMethod[] }
   | { screen: 'workspace'; me: Me }
   | { screen: 'invitation' }
   | { screen: 'passwordReset' }
   | { screen: 'emailVerify' }
   | { screen: 'emailChange' }
+  | { screen: 'oidcCallback' }
 
 /** Start: setup required? → Ersteinrichtung; session valid? → workspace; otherwise login. */
 export function App() {
   const [state, setState] = useState<State>({ screen: 'loading' })
   const [appName, setAppName] = useState('EasyBau')
+  const [oidcName, setOidcName] = useState<string | null>(null)
 
   useEffect(() => {
-    api<{ name: string }>('GET', '/api/v1/meta')
+    api<{ name: string; oidcName: string | null }>('GET', '/api/v1/meta')
       .then((meta) => {
         setAppName(meta.name)
+        setOidcName(meta.oidcName)
         document.title = meta.name
       })
       .catch(() => undefined)
@@ -45,6 +49,10 @@ export function App() {
     }
     if (window.location.pathname === '/email-aendern') {
       setState({ screen: 'emailChange' })
+      return
+    }
+    if (window.location.pathname === OIDC_CALLBACK_PATH && window.location.search) {
+      setState({ screen: 'oidcCallback' })
       return
     }
     ;(async () => {
@@ -67,6 +75,11 @@ export function App() {
     })()
   }, [])
 
+  const signedIn = (me: Me) => {
+    void setOfflineOwner(me)
+    setState({ screen: 'workspace', me })
+  }
+
   switch (state.screen) {
     case 'loading':
       return <p className="page muted">{t('common.loading')}</p>
@@ -82,10 +95,9 @@ export function App() {
       return (
         <LoginScreen
           appName={appName}
-          onDone={(me) => {
-            void setOfflineOwner(me)
-            setState({ screen: 'workspace', me })
-          }}
+          oidcName={oidcName}
+          initialMethods={state.methods}
+          onDone={signedIn}
         />
       )
     case 'workspace':
@@ -105,6 +117,14 @@ export function App() {
       return <EmailVerifyScreen appName={appName} onContinue={() => window.location.assign('/')} />
     case 'emailChange':
       return <EmailChangeScreen appName={appName} onContinue={() => window.location.assign('/')} />
+    case 'oidcCallback':
+      return (
+        <OidcCallbackScreen
+          appName={appName}
+          onDone={signedIn}
+          onSecondFactor={(methods) => setState({ screen: 'login', methods })}
+        />
+      )
     case 'invitation':
       return (
         <InvitationScreen

@@ -158,6 +158,10 @@ export type LoginResponse =
   | { status: 'ok'; me: Me }
   | { status: 'mfa_required'; methods: MfaMethod[] }
 
+/** Query string the OIDC provider sent the browser back with (code, state, iss or error). */
+export const oidcCallbackRequest = z.object({ search: z.string().max(4000) })
+export type OidcCallbackResponse = LoginResponse | { status: 'linked' }
+
 export const loginTotpRequest = z.object({ code: totpCode })
 
 /** WebAuthn ceremony payloads are validated by the WebAuthn library; here only the envelope. */
@@ -181,6 +185,8 @@ export interface SecurityOverview {
   credentials: WebauthnCredentialSummary[]
   /** Admins need at least one second factor (TOTP or security key). */
   mfaRequired: boolean
+  /** OIDC provider of this installation and since when the own login is linked; null = none. */
+  oidc: { name: string; linkedAt: string | null } | null
 }
 
 export interface TotpSetupResponse {

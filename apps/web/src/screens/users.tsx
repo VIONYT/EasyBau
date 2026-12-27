@@ -207,7 +207,7 @@ export function Users() {
                   >
                     {t('users.resetPassword')}
                   </Button>
-                  {m.totpEnabled || m.webauthnCount ? (
+                  {m.totpEnabled || m.webauthnCount || m.oidcLinked ? (
                     <Button
                       type="button"
                       variant="ghost"

@@ -18,6 +18,8 @@ export interface MemberSummary {
   role: Pick<RoleSummary, 'key' | 'name' | 'access'>
   totpEnabled: boolean
   webauthnCount: number
+  /** Signs in via the OIDC provider as well. */
+  oidcLinked: boolean
   lastLoginAt: string | null
   isSelf: boolean
   /** Access ends after this day (required for the auditor role); null = unlimited. */

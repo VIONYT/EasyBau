@@ -170,7 +170,7 @@ Standardfall beim Self-Hosting ist **eine Firma pro Installation**. Die Mandante
 - **Ersteinrichtung**: Assistent im Browser (erste:r Admin, Firmendaten, Test-E-Mail, Prüfung von Backup und Object Lock).
 - **Betriebs-Check** in den Einstellungen: zeigt, ob Backups laufen und wann der letzte Restore-Test lief, ob Object Lock aktiv ist, ob TLS gültig und SMTP erreichbar ist, die Version und verfügbare Updates. Ohne funktionierende Sicherung erscheint eine dauerhafte Warnung, denn **beim Self-Hosting trägt der Betreiber die Verantwortung für GoBD-konforme Aufbewahrung**.
 - **Ohne Redis/Valkey**: Sessions, Rate-Limits (Tabelle mit Sliding Window bzw. In-Memory im kompakten Profil), Job-Queue und Volltextsuche (`tsvector`, deutsches Wörterbuch) laufen in PostgreSQL. Ein Cache-Container kann später optional ergänzt werden, falls ein Großbetrieb ihn braucht.
-- **Optionale Integrationen** über `.env` an- und abschaltbar: Wetter (Open-Meteo, auch selbst hostbar), KI-Funktionen (austauschbarer Anbieter, auch lokal), externes S3, externer SMTP, OIDC-Login (z. B. Keycloak, Microsoft Entra), Fehler-Tracking.
+- **Optionale Integrationen** über `.env` an- und abschaltbar: Wetter (Open-Meteo, auch selbst hostbar), KI-Funktionen (austauschbarer Anbieter, auch lokal), externes S3, externer SMTP, OIDC-Login (z. B. VoidAuth, Keycloak, Microsoft Entra; ADR 0014), Fehler-Tracking.
 - **Dokumentation für Betreiber** in `docs/self-hosting/`: Installation, Updates, Backup & Restore, Umzug, Härtung, Verfahrensdokumentation-Vorlage, Troubleshooting.
 
 ### 3.6 Betriebsprofile & Ressourcen

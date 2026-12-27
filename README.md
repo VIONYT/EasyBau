@@ -23,7 +23,7 @@ Sie betreiben EasyBau selbst mit `docker compose` – ohne Abo, ohne Cloud-Zwang
 | **Forderungen** | Zahlungen, Skonto, Einbehalte, Kürzungen · Rechnungsliste · Zahlungserinnerung und Mahnungen mit Verzugszinsen · Mahnlauf |
 | **Eingangsrechnungen** | Upload oder automatisch aus dem E-Mail-Postfach (IMAP, Microsoft 365, Google Workspace) · E-Rechnungen werden gelesen · Kosten auf Projekte und Betriebsbereiche · Projektkosten und Deckungsbeitrag |
 | **Steuer & GoBD** | Unveränderbare Belege, revisionssicheres Archiv (S3 Object Lock) · Änderungsprotokoll mit Hash-Kette · DATEV-Export · GoBD-Datenträgerüberlassung · befristeter Prüferzugang |
-| **Betrieb** | Nächtliche Sicherung, optional **verschlüsselt außer Haus** (restic) · Betriebs-Check · Anmeldung mit zweitem Faktor, Passkeys und Sicherheitsschlüsseln · Rollen für Büro, Bauleitung, Baustelle und Steuerberatung |
+| **Betrieb** | Nächtliche Sicherung, optional **verschlüsselt außer Haus** (restic) · Betriebs-Check · Anmeldung mit zweitem Faktor, Passkeys, Sicherheitsschlüsseln und optional über OIDC (VoidAuth, Authentik, Keycloak) · Rollen für Büro, Bauleitung, Baustelle und Steuerberatung |
 
 ## Einblicke
 

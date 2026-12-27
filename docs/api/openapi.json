@@ -882,6 +882,110 @@
         }
       }
     },
+    "/api/v1/auth/oidc/callback": {
+      "post": {
+        "operationId": "postApiV1AuthOidcCallback",
+        "tags": [
+          "oidc"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/oidcCallbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/link": {
+      "delete": {
+        "operationId": "deleteApiV1AuthOidcLink",
+        "tags": [
+          "oidc"
+        ],
+        "description": "Angemeldet",
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postApiV1AuthOidcLink",
+        "tags": [
+          "oidc"
+        ],
+        "description": "Angemeldet",
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/oidc/login": {
+      "post": {
+        "operationId": "postApiV1AuthOidcLogin",
+        "tags": [
+          "oidc"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Erfolg (JSON, Typen in packages/schemas)"
+          },
+          "default": {
+            "description": "Fehler",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/passkey/options": {
       "post": {
         "operationId": "postApiV1AuthPasskeyOptions",
@@ -13695,6 +13799,18 @@
             "type": "boolean"
           }
         }
+      },
+      "oidcCallbackRequest": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "search"
+        ]
       },
       "passwordResetConfirm": {
         "type": "object",

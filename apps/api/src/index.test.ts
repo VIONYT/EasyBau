@@ -38,6 +38,7 @@ describe('api', () => {
       version: '1.2.3',
       profile: 'compact',
       role: 'all',
+      oidcName: null,
     })
   })
 

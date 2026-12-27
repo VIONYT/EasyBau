@@ -4,7 +4,7 @@ Das IKS beschreibt die Kontrollen, die die Ordnungsmäßigkeit sichern (GoBD Rz.
 
 ## 5.1 Zugriffsschutz
 
-- Anmeldung mit persönlichem Konto (keine Sammelkonten), Passwort (argon2id), Sperre nach Fehlversuchen; zweiter Faktor (App oder Sicherheitsschlüssel) für Admins erzwungen [[für alle Personen vorgeschrieben: ja/nein]].
+- Anmeldung mit persönlichem Konto (keine Sammelkonten), Passwort (argon2id), Sperre nach Fehlversuchen; zweiter Faktor (App oder Sicherheitsschlüssel) für Admins erzwungen [[für alle Personen vorgeschrieben: ja/nein]]. [[Falls eingerichtet: zusätzlich Anmeldung über den Anmeldedienst … (OIDC), nur für von Hand verknüpfte Konten; zweiter Faktor in EasyBau bzw. beim Anmeldedienst (`OIDC_TRUST_MFA=true`)]]
 - Rollen (Rechte werden auf dem Server geprüft):
 
 | Rolle | Darf | Vergeben an |

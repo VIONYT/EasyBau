@@ -93,6 +93,8 @@ export async function secondFactorNotice(
     `${what} (${services.config.APP_NAME}, ${noticeTime()}).`,
     '',
     NOT_YOU,
+    // These stay valid after a password change.
+    'Entfernen Sie außerdem unter „Sicherheit“ Schlüssel, Passkeys und Verknüpfungen, die nicht von Ihnen stammen.',
   ])
 }
 

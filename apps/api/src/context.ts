@@ -56,6 +56,14 @@ export interface Services {
     /** KoSIT validator (ADR 0007), for the Betriebs-Check. */
     KOSIT_URL?: string | undefined
   }
+  /** Sign-in via an OpenID Connect provider (OIDC_*, ADR 0014); null = not configured. */
+  oidc: {
+    issuer: string
+    clientId: string
+    clientSecret: string
+    name: string
+    trustMfa: boolean
+  } | null
   /** Uploaded files (project filing, ADR 0004). */
   storage: ObjectStore
   /** Checks every e-invoice before an invoice is finalized (rule 8); null = not configured. */

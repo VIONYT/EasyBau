@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen, vor allem solche, die Betreiber betreffen (neue V
 
 ## Unveröffentlicht
 
+### Neu
+- **Anmeldung über einen OIDC-Anbieter wie VoidAuth, Authentik oder Keycloak (Migration 0075, neue Variablen `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (auch `_FILE`), `OIDC_NAME`, `OIDC_TRUST_MFA`; Standard aus):** Auf der Anmeldeseite erscheint **Mit VoidAuth anmelden**. Jede Person verknüpft ihren Zugang vorher einmal unter **Sicherheit**; unbekannte Konten des Anbieters werden abgewiesen, neue Zugänge entstehen weiter nur per Einladung. Ein in EasyBau eingerichteter zweiter Faktor wird weiter abgefragt, außer mit `OIDC_TRUST_MFA=true`. **Benutzer › 2FA zurücksetzen** löst auch die Verknüpfung. Anleitung: Betriebsdokumentation, Abschnitt 3.
+
 ## 0.3.0 – 2026-12-08
 
 Datenbankstand Migration 0074 (läuft beim Start automatisch). Images: `ghcr.io/vionyt/easybau-app|web|kosit|backup:0.3.0` und `latest`. Update von 0.2.0: `APP_VERSION=0.3.0` (oder `latest`) in der `.env`, dann `docker compose pull && docker compose up -d`. Neue, optionale Variablen (alle standardmäßig aus): `WEATHER_ENABLED`/`WEATHER_URL` (Wetter auf der Übersicht über Bright Sky) und `PUSH_ENABLED` (Push-Benachrichtigungen, braucht `PUBLIC_URL`). Keine neuen Container oder Volumes.

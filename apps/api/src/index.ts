@@ -43,6 +43,7 @@ import { registerLetterheadRoutes } from './routes/letterhead.js'
 import { registerMeasurementRoutes } from './routes/measurements.js'
 import { registerNotificationRoutes } from './routes/notifications.js'
 import { registerOfferToolRoutes } from './routes/offer-tools.js'
+import { registerOidcRoutes } from './routes/oidc.js'
 import { registerOperationsRoutes } from './routes/operations.js'
 import { registerPaymentPlanRoutes } from './routes/payment-plan.js'
 import { registerPdfRoutes } from './routes/pdf.js'
@@ -89,6 +90,11 @@ export interface ApiDeps {
         | 'PUSH_ENABLED'
         | 'WEATHER_ENABLED'
         | 'WEATHER_URL'
+        | 'OIDC_ISSUER'
+        | 'OIDC_CLIENT_ID'
+        | 'OIDC_CLIENT_SECRET'
+        | 'OIDC_NAME'
+        | 'OIDC_TRUST_MFA'
         | 'INCOMING_MAIL_INTERVAL_MINUTES'
         | 'KOSIT_URL'
         | 'KOSIT_TIMEOUT_MS'
@@ -122,6 +128,8 @@ export interface ApiDeps {
   mailboxConnector?: MailboxConnector
   /** Tests: replaces the requests to the weather service. */
   weatherFetch?: typeof fetch
+  /** Tests: replaces the requests to the OIDC provider. */
+  oidcFetch?: typeof fetch
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -139,6 +147,7 @@ export function buildApi({
   pollMailboxes = false,
   mailboxConnector,
   weatherFetch = fetch,
+  oidcFetch,
 }: ApiDeps): FastifyInstance {
   // Only the configured proxies may set X-Forwarded-* (default: loopback and private networks,
   // i.e. the bundled Caddy); trusting every hop made IP rate limits forgeable (security audit).
@@ -187,11 +196,24 @@ export function buildApi({
     return sendProblem(reply, 503, 'Die Datenbank ist derzeit nicht erreichbar.')
   })
 
+  const oidc =
+    config.OIDC_ISSUER && config.OIDC_CLIENT_ID && config.OIDC_CLIENT_SECRET
+      ? {
+          issuer: config.OIDC_ISSUER,
+          clientId: config.OIDC_CLIENT_ID,
+          clientSecret: config.OIDC_CLIENT_SECRET,
+          name: config.OIDC_NAME ?? 'SSO',
+          trustMfa: config.OIDC_TRUST_MFA ?? false,
+        }
+      : null
+
   app.get('/api/v1/meta', async () => ({
     name: config.APP_NAME,
     version: config.APP_VERSION,
     profile: config.PROFILE,
     role: config.APP_ROLE,
+    /** Name of the OIDC provider for the button on the login screen; null = none. */
+    oidcName: oidc?.name ?? null,
   }))
 
   if (!sql) return app
@@ -219,6 +241,7 @@ export function buildApi({
       PUSH_PUBLIC_KEY: config.PUSH_ENABLED ? webPushKeys(config.APP_SECRET).publicKey : undefined,
       KOSIT_URL: config.KOSIT_URL,
     },
+    oidc,
     storage: storage ?? new FsObjectStore(config.STORAGE_DIR ?? '/data/files'),
     einvoiceValidator:
       einvoiceValidator !== undefined
@@ -332,5 +355,6 @@ export function buildApi({
   registerOperationsRoutes(app, services)
   registerUserRoutes(app, services)
   registerWebauthnRoutes(app, services)
+  registerOidcRoutes(app, services, oidcFetch)
   return app
 }

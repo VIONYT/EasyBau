@@ -7,6 +7,7 @@
 1. E-Mail-Adresse und Passwort eingeben, **Anmelden**.
 2. Wenn Sie einen zweiten Faktor eingerichtet haben, folgt der **Zweite Schritt**: Code aus der Authenticator-App eingeben oder **Mit Sicherheitsschlüssel bestätigen** (YubiKey, Fingerabdruck, Face ID).
 3. Mit einem eingerichteten Passkey geht es auch ohne Passwort: **Mit Sicherheitsschlüssel oder Passkey anmelden**.
+4. Nutzt Ihre Firma einen Anmeldedienst (z. B. VoidAuth), steht dort zusätzlich **Mit … anmelden**. Das klappt, sobald Sie Ihren Zugang einmal unter **Sicherheit** mit Ihrem Konto dort verknüpft haben.
 
 ![Anmeldung](../screenshots/macbook-anmeldung.png)
 
@@ -22,6 +23,7 @@ Unter **Sicherheit**:
 
 - **Schlüssel hinzufügen** – Sicherheitsschlüssel (YubiKey) oder Passkey des Geräts (Fingerabdruck, Face ID, Windows Hello).
 - **App einrichten** – QR-Code mit einer Authenticator-App (z. B. Aegis, Google Authenticator, 1Password) scannen und den Code bestätigen.
+- **Anmeldung über …** – nur wenn Ihre Firma einen Anmeldedienst nutzt: den eigenen Zugang mit dem Konto dort verknüpfen oder die Verknüpfung wieder entfernen. Liegt Ihre Anmeldung länger als 30 Minuten zurück, melden Sie sich dafür kurz mit Passwort oder Passkey neu an.
 - **Meine Unterschrift** – einmal mit Finger, Stift oder Maus unterschreiben; EasyBau setzt sie später in Berichte und Aufmaßblätter ein.
 
 Administratoren müssen einen zweiten Faktor einrichten, bevor sie weiterarbeiten können. Verlieren Sie Schlüssel und Handy, setzt ein anderer Administrator unter **Benutzer › 2FA zurücksetzen** zurück.
@@ -43,9 +45,10 @@ Mit eingerichtetem E-Mail-Versand bekommen Sie außerdem eine E-Mail, wenn
 - Ihre E-Mail-Adresse geändert wurde (an die alte Adresse),
 - ein Sicherheitsschlüssel oder Passkey hinzugefügt oder entfernt wurde,
 - die Authenticator-App eingerichtet oder entfernt wurde,
+- Ihr Zugang mit einem Anmeldedienst verknüpft oder die Verknüpfung entfernt wurde,
 - die Administration Ihre zweiten Faktoren zurückgesetzt hat.
 
-Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort vergessen**) und informieren Sie die Administration.
+Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort vergessen**), entfernen Sie unter **Sicherheit** unbekannte Schlüssel, Passkeys und Verknüpfungen und informieren Sie die Administration.
 
 ## Aufbau der Oberfläche
 
