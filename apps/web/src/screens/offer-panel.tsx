@@ -21,13 +21,14 @@ export function OfferPanel({
   doc: DocumentDetail
   canWrite: boolean
   apply: Apply
-  /** A new link was made: the e-mail form can take it over. */
-  onLink: (url: string) => void
+  /** A new link was made (the e-mail form takes it over) or the link was closed (null). */
+  onLink: (url: string | null) => void
 }) {
   const { offer } = doc
   if (!offer) return null
   if (offer.response) return <OfferAnswer doc={doc} canWrite={canWrite} apply={apply} />
-  if (!canWrite || (offer.blocked && !offer.link)) return null
+  // Decided, replaced or expired: a link that is still there leads nowhere any more.
+  if (!canWrite || offer.blocked) return null
   return <OfferLinkForm doc={doc} apply={apply} onLink={onLink} />
 }
 
@@ -38,7 +39,7 @@ function OfferLinkForm({
 }: {
   doc: DocumentDetail
   apply: Apply
-  onLink: (url: string) => void
+  onLink: (url: string | null) => void
 }) {
   const id = useId()
   const offer = doc.offer as NonNullable<DocumentDetail['offer']>
@@ -75,6 +76,7 @@ function OfferLinkForm({
     run(async () => {
       await api('DELETE', `/api/v1/documents/${doc.id}/offer-link`)
       setCreated(null)
+      onLink(null)
     })
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
@@ -222,7 +224,12 @@ function OfferAnswer({
               name: r.withdrawal.name,
             })}
           </strong>
-          {r.withdrawal.late ? <span className="block">{t('offer.withdrawnLate')}</span> : null}
+          {/* Not settled by itself: too late, or an Auftragsbestätigung or invoice exists. */}
+          {own && doc.status === 'accepted' ? (
+            <span className="block">
+              {t(r.withdrawal.late ? 'offer.withdrawnLate' : 'offer.withdrawnBuilt')}
+            </span>
+          ) : null}
           {r.withdrawal.message ? <span className="block">{r.withdrawal.message}</span> : null}
         </Notice>
       ) : null}

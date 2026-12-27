@@ -1,3 +1,5 @@
+import { inflateSync } from 'node:zlib'
+
 /**
  * Pixel dimensions from the image header, without decoding (PNG, JPEG, GIF, WebP). Used to refuse
  * images whose decoded raster would not fit into memory: a highly compressed 1 MB PNG can declare
@@ -61,12 +63,39 @@ export function imageDimensions(data: Buffer): { width: number; height: number }
 /** Largest image accepted for a PDF: 50 megapixels (current phone cameras stay below). */
 export const MAX_IMAGE_PIXELS = 50_000_000
 
+/** Colour profiles have a few KB, large ones about 3 MB. */
+const MAX_PROFILE_BYTES = 4 * 1024 * 1024
+
+/**
+ * A PNG may carry its colour profile compressed (iCCP): 400 KB in the file can become 400 MB in
+ * memory, whatever the pixel size says. Unpacked here first, with a limit.
+ */
+function profileFits(data: Buffer): boolean {
+  if (data.readUInt32BE(0) !== 0x89504e47) return true
+  for (let at = 8; at + 8 <= data.length; ) {
+    const length = data.readUInt32BE(at)
+    const chunk = data.subarray(at + 8, at + 8 + length)
+    if (data.toString('latin1', at + 4, at + 8) === 'iCCP') {
+      try {
+        // Name, zero byte, compression method, then the compressed profile.
+        inflateSync(chunk.subarray(chunk.indexOf(0) + 2), { maxOutputLength: MAX_PROFILE_BYTES })
+      } catch {
+        return false
+      }
+    }
+    at += 12 + length
+  }
+  return true
+}
+
+/** Can the image be decoded without taking the memory of the server? */
 export function withinPixelBudget(data: Buffer): boolean {
   const size = imageDimensions(data)
   return (
     size !== null &&
     size.width > 0 &&
     size.height > 0 &&
-    size.width * size.height <= MAX_IMAGE_PIXELS
+    size.width * size.height <= MAX_IMAGE_PIXELS &&
+    profileFits(data)
   )
 }

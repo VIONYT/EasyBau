@@ -43,6 +43,8 @@ export function isUsableImage(path: string, data: Buffer): boolean {
     return false
   } finally {
     typst.resetShadow()
+    // Decoded pictures stay in Typst's cache otherwise.
+    typst.evictCache(10)
   }
 }
 

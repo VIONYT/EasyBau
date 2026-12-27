@@ -9,6 +9,7 @@ import {
   queueChange,
   storeGet,
   syncNow,
+  updateViews,
 } from './offline/client'
 
 /** Error from the API with the German `detail` and optional field errors (RFC 9457). */
@@ -99,6 +100,7 @@ export async function mutate<T>(
         : await apiWithEtag<T>(change.method, change.path, change.json, null, key)
       markServerReachable()
       await storeGet(change.resource, result.data, result.etag)
+      await updateViews(change.alsoUpdate)
       return { ...result, queued: false }
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 0)) throw error

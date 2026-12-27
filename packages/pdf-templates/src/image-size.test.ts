@@ -4,7 +4,7 @@ import { imageDimensions, MAX_IMAGE_PIXELS, withinPixelBudget } from './image-si
 import { isUsableImage } from './render.js'
 
 /** Minimal valid PNG (8-bit grey) of the given size; rows are empty, so it compresses well. */
-function png(width: number, height: number): Buffer {
+function png(width: number, height: number, profile?: Buffer): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const length = Buffer.alloc(4)
     length.writeUInt32BE(data.length)
@@ -23,6 +23,9 @@ function png(width: number, height: number): Buffer {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
+    ...(profile
+      ? [chunk('iCCP', Buffer.concat([Buffer.from('icc\0\0', 'latin1'), deflateSync(profile)]))]
+      : []),
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ])
@@ -67,5 +70,13 @@ describe('image size from the header', () => {
     expect(isUsableImage('/photo-1.png', bomb)).toBe(false)
     expect(performance.now() - started).toBeLessThan(200)
     expect(isUsableImage('/photo-2.png', png(64, 64))).toBe(true)
+  })
+
+  it('refuses a small PNG whose colour profile unpacks to hundreds of MB', () => {
+    expect(withinPixelBudget(png(1, 1, Buffer.alloc(3000)))).toBe(true)
+    const bomb = png(1, 1, Buffer.alloc(50_000_000))
+    expect(bomb.length).toBeLessThan(100_000)
+    expect(withinPixelBudget(bomb)).toBe(false)
+    expect(isUsableImage('/x.png', bomb)).toBe(false)
   })
 })

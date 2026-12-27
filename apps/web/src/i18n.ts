@@ -2175,6 +2175,7 @@ const de = {
   'def.new': 'Mangel erfassen',
   'def.save': 'Mangel speichern',
   'def.what': 'Was ist der Mangel?',
+  'def.photoFailed': 'Der Mangel ist gespeichert, ein Foto aber nicht: {reason}',
   'def.titleMissing': 'Bitte den Mangel kurz beschreiben.',
   'def.location': 'Ort',
   'def.locationHint': 'z. B. EG Bad, Fenster links',
@@ -2282,7 +2283,12 @@ const de = {
   'offer.withdrawalUntil': 'Widerruf möglich bis',
   'offer.withdrawn': 'Widerrufen am {date} von {name}',
   'offer.withdrawnLate':
-    'Der Widerruf kam nach Ablauf der Frist. Bitte entscheiden Sie, ob Sie ihn annehmen.',
+    'Der Widerruf kam nach Ablauf der Frist. Das Angebot bleibt beauftragt, bis Sie den Widerruf annehmen.',
+  'offer.withdrawnBuilt':
+    'Dazu gibt es schon eine Auftragsbestätigung oder Rechnung. Bitte klären, was noch abgerechnet werden darf, und eine Rechnung bei Bedarf stornieren.',
+  'offer.takeBack': 'Widerruf annehmen',
+  'offer.takeBackConfirm':
+    'Widerruf annehmen? Der Auftrag gilt dann als nicht erteilt. Das lässt sich nicht rückgängig machen.',
   'offer.declaration': 'Annahmeerklärung (PDF)',
   'offer.resend': 'Bestätigung erneut senden',
   'offer.mailLine': 'Angebot online ansehen und annehmen:',
@@ -2290,8 +2296,7 @@ const de = {
   'offer.type.change_order': 'Nachtragsangebot',
   'offer.from': 'vom {date}',
   'offer.pdf': 'Angebot als PDF',
-  'offer.until':
-    'Sie können dieses Angebot bis zum {date} online annehmen. Gesamtpreis inkl. Umsatzsteuer:',
+  'offer.until': 'Sie können dieses Angebot bis zum {date} online annehmen.',
   'offer.notice': 'Widerrufsbelehrung',
   'offer.yourDetails': 'Ihre Angaben',
   'offer.name': 'Vor- und Nachname',
@@ -2308,6 +2313,10 @@ const de = {
   'offer.item.optional': 'Bei Bedarf, nicht im Auftrag enthalten',
   'offer.optionalNote':
     'Alternativ- und Bedarfspositionen sind nicht Teil dieses Auftrags. Wenn Sie davon etwas möchten, schreiben Sie es bitte in die Nachricht.',
+  'offer.grossWithTax': 'Gesamtpreis inkl. Umsatzsteuer',
+  'offer.itemsNet': 'Summe der Positionen',
+  'offer.discount': 'Rabatt',
+  'offer.discountPercent': 'Rabatt {percent} %',
   'offer.net': 'Nettobetrag',
   'offer.tax': 'zzgl. {rate} % Umsatzsteuer',
   'offer.gross': 'Gesamtpreis',

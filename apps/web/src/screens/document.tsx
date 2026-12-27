@@ -1481,6 +1481,18 @@ function DocumentActions({
           </Button>
         </>
       ) : null}
+      {canWrite && offer && doc.status === 'accepted' && doc.offer?.response?.withdrawal ? (
+        <Button
+          type="button"
+          variant="ghost"
+          width="natural"
+          danger
+          disabled={busy}
+          onClick={() => run('status', { status: 'rejected' }, t('offer.takeBackConfirm'))}
+        >
+          {t('offer.takeBack')}
+        </Button>
+      ) : null}
       {partial !== null ? (
         <fieldset className="panel partial-acceptance">
           <legend>{t('q.partialTitle')}</legend>

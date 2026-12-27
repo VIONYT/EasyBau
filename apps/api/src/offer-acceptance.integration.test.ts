@@ -104,6 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
       email: 'info@huber.example',
       taxNumber: '25/123/45678',
       iban: 'DE89370400440532013000',
+      federalState: 'NI',
     })
     const address = [{ kind: 'main', street: 'Weg 1', postalCode: '30159', city: 'Hannover' }]
     person = (
@@ -143,6 +144,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     })
     // Nothing internal: no costs, margins, notes or people of the company.
     expect(JSON.stringify(offer)).not.toMatch(/cost|margin|markup|labor|Chef/i)
+    expect(offer).toMatchObject({ itemsNetCents: 1_000_000, discountCents: 0, notes: [] })
     const pdf = await call('pdf', { token })
     expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-')
 
@@ -202,6 +204,70 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     ).toBe(409)
   })
 
+  it('shows the Gesamtrabatt and the reason for 0 % tax like the PDF', async () => {
+    const id = await document(await project(company), { type: 'quote' }, { finalize: false })
+    await office.patch(`/api/v1/documents/${id}`, {
+      contactId: company,
+      discountPercent: '10',
+      taxMode: 'reverse_charge_13b',
+    })
+    expect((await office.post(`/api/v1/documents/${id}/finalize`, {})).statusCode).toBe(200)
+    const offer = (await call('lookup', { token: await link(id) })).json() as PublicOffer
+    expect(offer).toMatchObject({
+      itemsNetCents: 1_000_000,
+      discountCents: 100_000,
+      netCents: 900_000,
+      grossCents: 900_000,
+      notes: [expect.stringContaining('§ 13b')],
+    })
+  })
+
+  it('closes the link when the job was billed without an Auftragsbestätigung', async () => {
+    const projectId = await project(company)
+    const id = await document(projectId, { type: 'quote' }, { contactId: company })
+    const token = await link(id)
+    const invoice = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: id },
+      { finalize: false },
+    )
+    await office.patch(`/api/v1/documents/${invoice}`, { serviceFrom: '2026-12-20' })
+    const done = await office.post(`/api/v1/documents/${invoice}/finalize`, {})
+    expect(done.statusCode, done.body).toBe(200)
+    expect((await call('answer', { token, decision: 'rejected', name: 'Max' })).statusCode).toBe(
+      410,
+    )
+    expect((await get(id)).status).toBe('finalized')
+  })
+
+  it('tells only people who may read documents, without the text in the Nachtrag note', async () => {
+    const invite = await office.post('/api/v1/invitations', {
+      email: 'monteur@example.test',
+      roleKey: 'team_member',
+    })
+    const worker = new Client(h.app)
+    const joined = await worker.post('/api/v1/invitations/accept', {
+      token: new URL(invite.json().acceptUrl).hash.slice(1),
+      displayName: 'Monteur',
+      password: 'monteur-passwort-1',
+    })
+    const projectId = await project(company)
+    await office.patch(`/api/v1/projects/${projectId}`, {
+      memberIds: [joined.json().me.user.id],
+    })
+    const id = await document(projectId, { type: 'quote' }, { contactId: company })
+    await call('answer', {
+      token: await link(id),
+      decision: 'rejected',
+      name: 'Max\n\nhttps://evil.example',
+      message: '18.400 € ist zu teuer',
+    })
+    expect((await hints())[0]?.body).toBe('von Max https://evil.example: 18.400 € ist zu teuer')
+    expect(((await worker.get('/api/v1/notifications')).json() as NotificationList).items).toEqual(
+      [],
+    )
+  })
+
   it('never stores the token: neither in the link table nor as answer for repeats', async () => {
     const id = await document(await project(company), { type: 'quote' }, { contactId: company })
     const res = await office.post(
@@ -257,6 +323,59 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     const missing = await accept(token)
     expect(missing.statusCode).toBe(400)
     expect(missing.json().errors.email).toBeTruthy()
+  })
+
+  it('needs the Bundesland for consumers: its holidays decide when the period ends', async () => {
+    const id = await document(await project(person), { type: 'quote' }, { contactId: person })
+    await office.patch('/api/v1/settings/company', { federalState: null })
+    expect((await get(id)).offer?.consumerBlocked).toContain('Bundesland')
+    await office.patch('/api/v1/settings/company', { federalState: 'NI' })
+    expect((await get(id)).offer?.consumerBlocked).toBeNull()
+  })
+
+  it('leaves a late withdrawal to the office, which may still accept it', async () => {
+    const { projectId, id, token } = await acceptedByConsumer()
+    day('2027-01-20')
+    const res = await call('withdraw', {
+      token,
+      name: 'Erika Muster',
+      email: 'erika@example.test',
+      message: 'Bitte\n\nhttps://evil.example',
+    })
+    expect(res.statusCode, res.body).toBe(200)
+    // The text of the customer never forms a line (and a link) of its own.
+    expect((await mails(id)).at(-1)?.text).toContain('Nachricht: Bitte https://evil.example')
+    // The order still stands: an Auftragsbestätigung is possible …
+    expect((await get(id)).status).toBe('accepted')
+    const order = await document(
+      projectId,
+      { type: 'order_confirmation', sourceDocumentId: id },
+      { finalize: false },
+    )
+    await office.delete(`/api/v1/documents/${order}`)
+    // … until the office accepts the withdrawal.
+    const status = (body: unknown) => office.post(`/api/v1/documents/${id}/status`, body)
+    expect((await status({ status: 'rejected' })).json().status).toBe('rejected')
+    expect((await status({ status: 'accepted' })).statusCode).toBe(409)
+    const again = await office.post(`/api/v1/projects/${projectId}/documents`, {
+      type: 'order_confirmation',
+      sourceDocumentId: id,
+    })
+    expect(again.statusCode).toBe(409)
+    day('2026-12-28')
+  })
+
+  it('warns before billing a withdrawn Angebot directly', async () => {
+    const { projectId, id, token } = await acceptedByConsumer()
+    const invoice = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: id },
+      { finalize: false },
+    )
+    await call('withdraw', { token, name: 'Erika Muster', email: 'erika@example.test' })
+    expect((await get(id)).status).toBe('rejected')
+    const check = (await office.get(`/api/v1/documents/${invoice}/finalize-check`)).json()
+    expect(JSON.stringify(check.warnings)).toContain('widerrufen')
   })
 
   it('confirms the order to a consumer and takes the withdrawal back to the offer', async () => {
@@ -361,7 +480,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     const [meta] =
       await h.adminSql`select decided_by_name as by from change_order_meta where document_id = ${id}`
     expect(meta?.by).toBe('Kunde (online)')
+    // Billed meanwhile: the withdrawal is recorded, the office cancels the invoice and carries it out.
+    const invoice = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: id },
+      { finalize: false },
+    )
+    await office.patch(`/api/v1/documents/${invoice}`, { serviceFrom: '2026-12-20' })
+    const billed = await office.post(`/api/v1/documents/${invoice}/finalize`, {})
+    expect(billed.statusCode, billed.body).toBe(200)
     await call('withdraw', { token, name: 'Erika Muster', email: 'erika@example.test' })
+    expect(await total()).toBe(2_000_000)
+    const takeBack = () => office.post(`/api/v1/documents/${id}/status`, { status: 'rejected' })
+    expect((await takeBack()).json().detail).toContain('stornieren')
+    expect(
+      (await office.post(`/api/v1/documents/${invoice}/cancel`, { reason: 'Widerruf' })).statusCode,
+    ).toBe(201)
+    expect((await takeBack()).statusCode).toBe(200)
     expect(await total()).toBe(1_000_000)
   })
 
@@ -388,6 +523,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     expect(token2).not.toBe(consumer.token)
     for (const t of [consumer.token, token2])
       expect((await call('lookup', { token: t })).json().answer.decision).toBe('accepted')
+    // After the page has closed, the e-mail does not offer it any more.
+    day('2027-02-01')
+    await office.post(`/api/v1/documents/${consumer.id}/offer-confirmation`, {
+      to: 'richtig@example.test',
+    })
+    expect((await mails(consumer.id)).at(-1)?.text).not.toContain('/annahme#')
+    day('2026-12-28')
   })
 
   it('anonymises the answer with the document and hides everything from other companies', async () => {

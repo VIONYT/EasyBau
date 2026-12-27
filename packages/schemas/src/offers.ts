@@ -24,12 +24,15 @@ export interface OfferLink {
 /** Sends the confirmation again (the first one could not be delivered). */
 export const offerConfirmationRequest = z.object({ to: email })
 
+/** Typed name of the customer: one line (it is printed into letters and e-mails). */
+const signerName = text(200).transform((name) => name.replace(/\s+/g, ' '))
+
 export const publicOfferRequest = z.object({ token: accountToken })
 
 export const publicOfferAnswerRequest = z.object({
   token: accountToken,
   decision: z.enum(['accepted', 'rejected']),
-  name: text(200),
+  name: signerName,
   /** Where the confirmation goes; required for consumers who accept. */
   email: email.nullish(),
   message: optionalText(2000),
@@ -46,7 +49,7 @@ export type PublicOfferAnswer = z.input<typeof publicOfferAnswerRequest>
 
 export const publicOfferWithdrawalRequest = z.object({
   token: accountToken,
-  name: text(200),
+  name: signerName,
   /** Where the confirmation of receipt goes. */
   email,
   message: optionalText(2000),
@@ -72,6 +75,10 @@ export interface PublicOffer {
     decimals: number
     totalCents: number | null
   }[]
+  /** Positions before the Gesamtrabatt; without one the same as `netCents`. */
+  itemsNetCents: number
+  discountCents: number
+  discountPercent: string | null
   netCents: number
   taxLines: Pick<DocumentTaxLine, 'ratePercent' | 'taxCents'>[]
   grossCents: number

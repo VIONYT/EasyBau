@@ -306,14 +306,11 @@ export async function defectsPdf(
     }
     const site = await siteContext(tx, projectId, query.contactId)
     const today = todayOf(tx)
+    const assignee = assigneeId ? (defects[0]?.assignee?.name ?? null) : null
     const { logoPosition, ...letter } = defectLetter(
-      {
-        project,
-        assignee: assigneeId ? (defects[0]?.assignee?.name ?? null) : null,
-        today,
-        defects,
-      },
-      site,
+      { project, assignee, today, defects },
+      // For someone of the team, not for the customer.
+      query.userId ? { ...site, recipient: assignee ? [assignee] : [] } : site,
     )
     return {
       data: renderLetterPdf(

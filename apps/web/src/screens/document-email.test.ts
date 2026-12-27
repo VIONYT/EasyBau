@@ -11,6 +11,8 @@ describe('Link zur Online-Annahme in the e-mail text', () => {
     )
     // A newer link replaces the earlier one (which no longer works).
     expect(withOfferLink(first, 'https://bau.example/annahme#b')).toBe(first.replace('#a', '#b'))
+    // Closed again: nothing of it stays in the text.
+    expect(withOfferLink(first, null)).toBe(text)
     expect(withOfferLink('Hallo', 'https://x')).toContain('Hallo\n\nAngebot online')
   })
 })

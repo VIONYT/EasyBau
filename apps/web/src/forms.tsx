@@ -20,7 +20,7 @@ export function useForm<T>(submit: (data: FormData) => Promise<T>, onSuccess: (r
         setError(err.message)
         setFieldErrors(err.fieldErrors)
       } else {
-        setError(String(err))
+        setError((err as Error).message)
       }
     } finally {
       setBusy(false)

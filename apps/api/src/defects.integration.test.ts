@@ -204,9 +204,19 @@ describe.skipIf(!process.env.DATABASE_URL)('Mängelliste (integration)', () => {
     expect(pdf.statusCode, pdf.body.slice(0, 200)).toBe(200)
     expect(pdf.headers['content-type']).toBe('application/pdf')
     expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-')
-    expect(
-      (await worker.delete(`/api/v1/defects/${defect.id}/photos/${fileId}`)).json().photos,
-    ).toEqual([])
+    // For a person of the team the list names that person, not the customer.
+    await create(office, { title: 'Silikon fehlt', assigneeUserId: workerId })
+    const own = await office.get(`/api/v1/projects/${project}/defects/pdf?userId=${workerId}`)
+    expect(own.statusCode).toBe(200)
+
+    // Accepted as done: the photo that proves it stays.
+    const photoPath = `/api/v1/defects/${defect.id}/photos/${fileId}`
+    const status = (to: string) =>
+      office.post(`/api/v1/defects/${defect.id}/status`, { status: to })
+    await status('done')
+    expect((await worker.delete(photoPath)).statusCode).toBe(409)
+    await status('open')
+    expect((await worker.delete(photoPath)).json().photos).toEqual([])
     expect((await office.delete(`/api/v1/files/${fileId}`)).statusCode).toBe(204)
   })
 
@@ -269,6 +279,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Mängelliste (integration)', () => {
     const { id } = await create(office, { title: 'Sockelleiste lose', assigneeUserId: workerId })
     await office.patch(`/api/v1/projects/${project}`, { memberIds: [] })
     expect((await office.get(`/api/v1/defects/${id}`)).json().assignee).toBeNull()
+  })
+
+  it('reopens a defect without the person who has left meanwhile', async () => {
+    await office.patch(`/api/v1/projects/${project}`, { memberIds: [workerId] })
+    const { id } = await create(office, { title: 'Tür schleift', assigneeUserId: workerId })
+    const status = (to: string) => office.post(`/api/v1/defects/${id}/status`, { status: to })
+    await status('done')
+    await office.patch(`/api/v1/projects/${project}`, { memberIds: [] })
+    expect((await office.get(`/api/v1/defects/${id}`)).json().assignee?.id).toBe(workerId)
+    expect((await status('open')).json().assignee).toBeNull()
   })
 
   it('refuses links across projects and companies in the database, and hides rows (RLS)', async () => {

@@ -537,6 +537,7 @@ export function defectLetter(
           value: [list.project.number, list.project.name].filter(Boolean).join(' · '),
         },
         ...(list.project.site ? [{ label: 'Baustelle', value: list.project.site }] : []),
+        ...(list.assignee ? [{ label: 'Zuständig', value: list.assignee }] : []),
         { label: 'Anzahl', value: String(list.defects.length) },
       ],
       title: `Mängelliste ${list.project.name}`,

@@ -26,6 +26,7 @@ export function PhotoPanel<T extends PhotoRecord>({
   resource,
   views = [],
   editable,
+  removable = true,
   apply,
   setError,
 }: {
@@ -34,6 +35,8 @@ export function PhotoPanel<T extends PhotoRecord>({
   /** Lists showing the number of photos: stay local until the photo is transferred. */
   views?: string[]
   editable: boolean
+  /** False: photos can be added, but none taken away. */
+  removable?: boolean
   apply: (r: { data: T; etag: string | null }) => void
   setError: (message: string | null) => void
 }) {
@@ -105,7 +108,7 @@ export function PhotoPanel<T extends PhotoRecord>({
                   />
                 </a>
                 <span className="file-info">{p.caption ?? p.filename}</span>
-                {editable && online ? (
+                {editable && removable && online ? (
                   <Button
                     type="button"
                     variant="ghost"

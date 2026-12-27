@@ -42,7 +42,13 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { archiveSummary, einvoiceSummary } from '../artifacts.js'
-import { billingDoc, legalNotesOf, loadDeductions, refreshDeductions } from '../billing.js'
+import {
+  billingDoc,
+  legalNotesOf,
+  loadDeductions,
+  lockProjectBilling,
+  refreshDeductions,
+} from '../billing.js'
 import {
   type AuthContext,
   inTenant,
@@ -57,7 +63,7 @@ import { documentSettings, laborShareDefault } from './document-settings.js'
 import { checkEvidence, resolveEvidence } from './evidence.js'
 import { liveIssuer } from './letterhead.js'
 import { notify, projectMembersExcept } from './notifications.js'
-import { loadOffer, withdrawnOffer } from './offer-state.js'
+import { builtUpon, loadOffer, withdrawnOffer } from './offer-state.js'
 import { loadReceivable, todayOf } from './receivable-state.js'
 
 const projectParam = z.object({ id: z.uuid('Ungültige ID.') })
@@ -1808,8 +1814,13 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
     const { id } = parse(documentParam, request.params)
     const { status, acceptedItemIds } = parse(documentStatusRequest, request.body)
     const doc = await inTenant(services, auth, async (tx) => {
-      const [d] = await tx<{ type: string; status: string }[]>`
-        select d.type, d.status from document d join project p on p.id = d.project_id
+      // Same order as finalizing an invoice, which must not run while its Nachtrag is taken back.
+      await lockProjectBilling(tx, id)
+      const [d] = await tx<{ type: string; status: string; withdrawn: boolean }[]>`
+        select d.type, d.status,
+               exists (select 1 from offer_response r
+                       where r.document_id = d.id and r.withdrawn_at is not null) as withdrawn
+        from document d join project p on p.id = d.project_id
         where d.id = ${id} and ${projectVisibility(tx, auth)} for update of d`
       if (!d) throw notFound('Das Dokument')
       if (!['quote', 'cost_estimate', 'change_order'].includes(d.type)) {
@@ -1832,7 +1843,15 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
       if (status === 'partially_accepted' && d.type !== 'change_order') {
         throw new HttpError(409, 'Teilweise beauftragen lassen sich nur Nachträge.')
       }
-      if (!allowed[status]?.includes(d.status)) {
+      // The office carries out a withdrawal that did not settle itself (late, or already billed).
+      const withdrawal = status === 'rejected' && d.status === 'accepted' && d.withdrawn
+      if (withdrawal && (await builtUpon(tx, id))) {
+        throw new HttpError(
+          409,
+          'Dazu gibt es eine Auftragsbestätigung oder Rechnung. Eine Rechnung bitte zuerst stornieren.',
+        )
+      }
+      if (!withdrawal && !allowed[status]?.includes(d.status)) {
         throw new HttpError(
           409,
           d.status === 'draft'

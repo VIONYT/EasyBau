@@ -12,12 +12,16 @@ const list = (text: string) =>
     .map((v) => v.trim())
     .filter(Boolean)
 
-/** Puts the link before the closing („Mit freundlichen Grüßen“), replacing an earlier one. */
-export function withOfferLink(text: string, url: string): string {
-  const paragraph = `${t('offer.mailLine')}\n${url}`
+/** Puts the link before the closing („Mit freundlichen Grüßen“), replacing an earlier one; null = none. */
+export function withOfferLink(text: string, url: string | null): string {
   const paragraphs = text.split('\n\n').filter((p) => !p.startsWith(t('offer.mailLine')))
+  if (!url) return paragraphs.join('\n\n')
   const closing = paragraphs.findIndex((p) => p.startsWith('Mit freundlichen Grüßen'))
-  paragraphs.splice(closing === -1 ? paragraphs.length : closing, 0, paragraph)
+  paragraphs.splice(
+    closing === -1 ? paragraphs.length : closing,
+    0,
+    `${t('offer.mailLine')}\n${url}`,
+  )
   return paragraphs.join('\n\n')
 }
 
@@ -32,7 +36,7 @@ export function DocumentEmailPanel({
   onSent,
 }: {
   doc: DocumentDetail
-  /** Online-Annahme: a link made just now goes into the text (visible, so it can be edited). */
+  /** Online-Annahme: a link made just now goes into the text (visible, so it can be edited), a closed one out of it. */
   offerUrl: string | null
   canWrite: boolean
   onSent: () => void
@@ -78,10 +82,7 @@ export function DocumentEmailPanel({
   useEffect(load, [load])
   const loaded = draft !== null
   useEffect(() => {
-    if (!loaded || !offerUrl) return
-    setForm((f) =>
-      f.text.includes(offerUrl) ? f : { ...f, text: withOfferLink(f.text, offerUrl) },
-    )
+    if (loaded) setForm((f) => ({ ...f, text: withOfferLink(f.text, offerUrl) }))
   }, [loaded, offerUrl])
 
   if (!draft) return error ? <FormError>{error}</FormError> : null

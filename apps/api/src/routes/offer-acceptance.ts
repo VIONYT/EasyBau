@@ -37,7 +37,7 @@ import { documentFileName, documentSettings, holidayDates } from './document-set
 import { applyOfferStatus, loadDocument, sendDocument } from './documents.js'
 import { queueEmail, signedMail } from './email.js'
 import { notify, projectMembersExcept } from './notifications.js'
-import { consumerLinkProblem, offerClosed } from './offer-state.js'
+import { builtUpon, consumerLinkProblem, offerClosed } from './offer-state.js'
 import { archiveDocumentPdf, contentDisposition, logoFor } from './pdf.js'
 import { ISO, todayIn, todayOf } from './receivable-state.js'
 import { SIGNATURE_MAX_BYTES } from './signatures.js'
@@ -158,6 +158,13 @@ async function originalOf(
   return row ?? null
 }
 
+/** The page of an answered offer stays open until this day. */
+const answeredUntil = (answer: AnswerRow): string =>
+  [
+    addDays(todayIn(Date.parse(answer.decidedAt)), ANSWERED_DAYS),
+    answer.withdrawalUntil ?? '',
+  ].sort()[1] as string
+
 /** The link still leads somewhere: to an open offer, or for a while to the answer. */
 async function requireOpenLink(
   tx: Tx,
@@ -167,11 +174,7 @@ async function requireOpenLink(
   const answer = await answerOf(tx, link.documentId)
   const today = todayOf(tx)
   if (answer) {
-    const until = [
-      addDays(todayIn(Date.parse(answer.decidedAt)), ANSWERED_DAYS),
-      answer.withdrawalUntil ?? '',
-    ].sort()[1] as string
-    if (state.revoked || today > until) throw new HttpError(410, GONE)
+    if (state.revoked || today > answeredUntil(answer)) throw new HttpError(410, GONE)
     return { state, answer }
   }
   if (state.revoked || today > state.expiresOn || (await offerClosed(tx, link.documentId))) {
@@ -220,10 +223,18 @@ async function publicOffer(tx: Tx, services: Services, link: LinkRow): Promise<P
         decimals: i.unit?.decimals ?? 2,
         totalCents: i.totalCents,
       })),
+    itemsNetCents: doc.totals.itemsNetCents,
+    discountCents: doc.totals.discountCents,
+    discountPercent: doc.discountPercent,
     netCents: doc.totals.netCents,
     taxLines: doc.totals.taxLines.map(({ ratePercent, taxCents }) => ({ ratePercent, taxCents })),
     grossCents: doc.totals.grossCents,
-    notes: doc.legalNotes,
+    notes: [
+      ...new Set([
+        ...doc.totals.taxLines.flatMap((l) => l.exemptionReason ?? []),
+        ...doc.legalNotes,
+      ]),
+    ],
     sha256: original.sha256,
     consumer: state.consumer,
     withdrawalNotice: state.withdrawalNotice,
@@ -309,6 +320,9 @@ async function storeDeclaration(
   })
 }
 
+/** Text of the customer inside an e-mail: one line, so it never looks like a part of the letter. */
+const quoted = (text: string) => text.replace(/\s+/g, ' ')
+
 const pageUrl = (services: Services, request: FastifyRequest, token: string) =>
   `${publicOrigin(services, request)}/annahme#${token}`
 
@@ -334,13 +348,16 @@ async function queueConfirmation(
       ]
         .filter(Boolean)
         .join('\n'),
-      answer.message ? `Ihre Nachricht: ${answer.message}` : null,
+      answer.message ? `Ihre Nachricht: ${quoted(answer.message)}` : null,
       answer.earlyStart ? `Sie haben außerdem erklärt: „${answer.earlyStart}“` : null,
       'Das Angebot und Ihre Annahmeerklärung finden Sie im Anhang.',
       ...(state.withdrawalNotice && answer.withdrawalUntil
         ? [
             state.withdrawalNotice,
-            `Online widerrufen können Sie bis zum ${germanDate(answer.withdrawalUntil)} auf dieser Seite, ohne Anmeldung (Knopf „Vertrag widerrufen“):\n${input.url}`,
+            // Sent again long after the answer, the page is closed.
+            todayOf(tx) <= answeredUntil(answer)
+              ? `Online widerrufen können Sie bis zum ${germanDate(answer.withdrawalUntil)} auf dieser Seite, ohne Anmeldung (Knopf „Vertrag widerrufen“):\n${input.url}`
+              : null,
           ]
         : []),
     ]
@@ -384,7 +401,7 @@ async function queueWithdrawalReceipt(
         'Inhalt Ihrer Erklärung:',
         `Hiermit widerrufe ich den Vertrag über ${offerName(doc)} vom ${germanDate(doc.documentDate)}, angenommen am ${timeOf(answer.decidedAt)}.`,
         `Name: ${answer.withdrawnName}`,
-        answer.withdrawalMessage ? `Nachricht: ${answer.withdrawalMessage}` : null,
+        answer.withdrawalMessage ? `Nachricht: ${quoted(answer.withdrawalMessage)}` : null,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -406,7 +423,10 @@ async function queueWithdrawalReceipt(
   )
 }
 
-/** Tells the project team and whoever wrote the offer. */
+/**
+ * Tells whoever wrote the offer and the project team – of it only people who may read documents:
+ * customers write about prices in their message.
+ */
 async function tellOffice(
   tx: Tx,
   tenantId: string,
@@ -418,33 +438,25 @@ async function tellOffice(
            (select m.user_id from membership m where m.user_id = d.created_by) as "createdBy"
     from document d where d.id = ${documentId}`
   if (!doc) return
-  const members = await projectMembersExcept(tx, doc.projectId, null)
-  await notify(tx, tenantId, [...members, ...(doc.createdBy ? [doc.createdBy] : [])], {
-    kind: 'offer_answered',
-    route: `/dokumente/${documentId}`,
-    ...input,
-  })
-}
-
-/**
- * Is there something finalized that rests on the accepted offer – an Auftragsbestätigung of the
- * Angebot or an invoice with positions of the Nachtrag? Then the office decides what follows.
- */
-async function builtUpon(tx: Tx, documentId: string): Promise<boolean> {
-  const [row] = await tx<{ used: boolean }[]>`
-    with recursive billed as (
-      select i.id, i.source_item_id, i.document_id
-      from document_item i join document d on d.id = i.document_id
-      where d.project_id = (select project_id from document where id = ${documentId})
-        and d.type = 'invoice' and d.status not in ('draft', 'cancelled')
-        and d.invoice_kind is distinct from 'cancellation'
-      union
-      select s.id, s.source_item_id, s.document_id from billed b join document_item s on s.id = b.source_item_id
-    )
-    select exists (select 1 from document where source_document_id = ${documentId}
-                   and type = 'order_confirmation' and status not in ('draft', 'cancelled'))
-        or exists (select 1 from billed where document_id = ${documentId}) as used`
-  return row?.used ?? false
+  const people = [
+    ...(await projectMembersExcept(tx, doc.projectId, null)),
+    ...(doc.createdBy ? [doc.createdBy] : []),
+  ]
+  const readers = people.length
+    ? await tx<{ id: string }[]>`
+        select m.user_id as id from membership m join role r on r.id = m.role_id
+        where m.user_id in ${tx(people)} and 'document.read' = any(r.permissions)`
+    : []
+  await notify(
+    tx,
+    tenantId,
+    readers.map((r) => r.id),
+    {
+      kind: 'offer_answered',
+      route: `/dokumente/${documentId}`,
+      ...input,
+    },
+  )
 }
 
 export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Services) {
@@ -613,7 +625,6 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
     const input = parse(publicOfferAnswerRequest, request.body)
     await rateLimit(services, `offer:ip:${request.ip}`, 60)
     const link = await findLink(services, input.token)
-    const signature = input.decision === 'accepted' ? signatureImage(input.signature) : null
     const offer: PublicOffer = await inTenant(services, { ...link, userId: null }, async (tx) => {
       // Locks in the same order as finalizing: a Nachtrag is not decided while an invoice is.
       await lockProjectBilling(tx, link.documentId)
@@ -641,6 +652,8 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
       }
       const original = await originalOf(tx, link.documentId)
       if (!original) throw new HttpError(410, GONE)
+      // Decoding the image costs memory: only for an answer that will be stored, never for a closed link.
+      const signature = accepted ? signatureImage(input.signature) : null
       const decidedAt = new Date(services.now()).toISOString()
       const today = todayOf(tx)
       const year = Number(today.slice(0, 4))
@@ -658,13 +671,14 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
                 ${withdrawalUntil}::date, decode(${original.sha256}, 'hex'), ${decidedAt}::timestamptz)`
       const doc = await requireOffer(tx, link)
       // The name stays in offer_response only: it can be anonymised there, not in the Nachtrag data.
+      // The message too: everyone in the project team is told, also people without document rights.
       await applyOfferStatus(
         tx,
         {
           tenantId: link.tenantId,
           userId: null,
           decidedBy: 'Kunde (online)',
-          note: [`online von ${input.name}`, input.message].filter(Boolean).join(': '),
+          note: `online von ${input.name}`,
         },
         { id: link.documentId, type: doc.type },
         input.decision,
@@ -716,19 +730,20 @@ export function registerOfferAcceptanceRoutes(app: FastifyInstance, services: Se
         where id = ${earlier.id}`
       const doc = await requireOffer(tx, link)
       const built = await builtUpon(tx, link.documentId)
-      if (!built) {
+      const late = earlier.withdrawalUntil !== null && todayOf(tx) > earlier.withdrawalUntil
+      // Too late, or something finalized rests on it: the office decides (POST …/status).
+      if (!built && !late) {
         await tx`update document set status = 'rejected' where id = ${link.documentId}`
         await tx`update change_order_meta set status = 'rejected', decided_at = now(),
                         decided_by_name = 'Kunde (online widerrufen)'
                  where document_id = ${link.documentId}`
       }
-      const late = earlier.withdrawalUntil !== null && todayOf(tx) > earlier.withdrawalUntil
       await tellOffice(tx, link.tenantId, link.documentId, {
         refId: earlier.id,
         title: `Widerruf: ${offerName(doc)}`,
         body: [
           `von ${input.name} am ${timeOf(receivedAt)}`,
-          late ? 'nach Ablauf der Widerrufsfrist eingegangen' : null,
+          late ? 'nach Ablauf der Widerrufsfrist eingegangen, bitte entscheiden' : null,
           built ? 'Auftragsbestätigung oder Rechnung vorhanden, bitte prüfen' : null,
           services.config.SMTP_ENABLED
             ? null

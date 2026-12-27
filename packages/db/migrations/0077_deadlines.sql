@@ -27,6 +27,8 @@ BEGIN
                    SELECT p.id FROM project p WHERE p.customer_id = NEW.id
                    UNION ALL
                    SELECT f.id FROM defect f JOIN project p ON p.id = f.project_id
-                   WHERE p.customer_id = NEW.id OR f.assignee_contact_id = NEW.id);
+                   WHERE p.customer_id = NEW.id OR f.assignee_contact_id = NEW.id)
+     -- „Mängel sind zu beheben“ belongs to a project and a date, not to one Mangel.
+     OR route IN (SELECT '/projekte/' || p.id || '/maengel' FROM project p WHERE p.customer_id = NEW.id);
   RETURN NULL;
 END $$;

@@ -111,12 +111,14 @@ interface LockedDefect {
   updatedAt: Date
   createdBy: string
   assigneeUserId: string | null
+  assigneeContactId: string | null
 }
 
 async function lockDefect(tx: Tx, auth: AuthContext, id: string): Promise<LockedDefect> {
   const [row] = await tx<LockedDefect[]>`
     select d.project_id as "projectId", d.number, d.title, d.status, d.updated_at as "updatedAt",
-           d.created_by as "createdBy", d.assignee_user_id as "assigneeUserId"
+           d.created_by as "createdBy", d.assignee_user_id as "assigneeUserId",
+           d.assignee_contact_id as "assigneeContactId"
     from defect d join project p on p.id = d.project_id
     where d.id = ${id} and ${projectVisibility(tx, auth)} for update of d`
   if (!row) throw notFound('Der Mangel')
@@ -357,6 +359,9 @@ export function registerDefectRoutes(app: FastifyInstance, services: Services) {
       if (next === 'fixed') {
         await notifyFixed(tx, auth, id, current, note ?? null)
       } else if (next === 'open') {
+        // Left the team or merged away while the defect was closed: nobody is responsible any more.
+        if (await assigneeProblem(tx, current.projectId, current))
+          await tx`update defect set assignee_user_id = null, assignee_contact_id = null where id = ${id}`
         await notifyAssignee(tx, auth, id, note ? `Wieder offen: ${note}` : 'Wieder offen')
       }
       return loadDefect(tx, auth, id)
@@ -396,7 +401,9 @@ export function registerDefectRoutes(app: FastifyInstance, services: Services) {
     const auth = requirePermission(request, 'report.write')
     const { id, fileId } = parse(photoParam, request.params)
     const defect = await inTenant(services, auth, async (tx) => {
-      await lockDefect(tx, auth, id)
+      const { status } = await lockDefect(tx, auth, id)
+      if (status === 'done')
+        throw new HttpError(409, 'Der Mangel ist erledigt. Zum Ändern bitte zuerst wieder öffnen.')
       const deleted =
         await tx`delete from defect_photo where defect_id = ${id} and file_id = ${fileId}`
       if (!deleted.count) throw notFound('Das Foto')

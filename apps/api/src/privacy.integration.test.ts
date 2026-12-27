@@ -189,18 +189,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Datenschutz bei Kontakten (integrati
     ).json()
     // Notifications are copies of the data (0049, 0077): those on the customer's documents and
     // projects go too, others stay.
-    const notify = (refId: string, title: string) =>
+    const notify = (refId: string, title: string, route = '/') =>
       withTenant(
         h.sql,
         { tenantId },
         (tx) => tx`
         insert into notification (tenant_id, user_id, kind, ref_id, title, route)
-        select ${tenantId}, user_id, 'change_order_decided', ${refId}, ${title}, '/'
+        select ${tenantId}, user_id, 'change_order_decided', ${refId}, ${title}, ${route}
         from membership limit 1`,
       )
     await notify(quote.id, 'Paula Privat')
     await notify(project.id, 'Gewährleistung endet: Bad Familie Privat')
     await notify('0195f3c4-0000-7000-8000-00000000eeee', 'Andere')
+    await notify(
+      '0195f3c4-0000-7000-8000-00000000dddd',
+      'Mängel: Bad Familie Privat',
+      `/projekte/${project.id}/maengel`,
+    )
     const plan = await privacy(person.id)
     expect(plan).toMatchObject({
       action: 'erase',

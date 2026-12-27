@@ -183,7 +183,10 @@ function AnswerForm({ offer, send }: { offer: PublicOffer; send: Send }) {
   )
   return (
     <>
-      <p>{tf('offer.until', { date: formatDateTime(offer.expiresOn, 'date') })}</p>
+      <p>
+        {tf('offer.until', { date: formatDateTime(offer.expiresOn, 'date') })}{' '}
+        {t(offer.taxLines.some((l) => l.taxCents !== 0) ? 'offer.grossWithTax' : 'offer.gross')}:
+      </p>
       <p className="amount-hero">{formatCents(offer.grossCents)}</p>
       <form onSubmit={submit} noValidate>
         {offer.withdrawalNotice && !rejecting ? (
@@ -252,7 +255,11 @@ function AnswerForm({ offer, send }: { offer: PublicOffer; send: Send }) {
         variant="ghost"
         width="full"
         disabled={busy}
-        onClick={() => setRejecting(!rejecting)}
+        onClick={() => {
+          // The drawing field starts empty again, so nothing drawn before may be sent.
+          setSignature(null)
+          setRejecting(!rejecting)
+        }}
       >
         {t(rejecting ? 'common.back' : 'offer.reject')}
       </Button>
@@ -300,11 +307,26 @@ function OrderSummary({ offer, optionalItems }: { offer: PublicOffer; optionalIt
         </p>
       ))}
       <dl className="facts public-offer__totals">
+        {offer.discountCents ? (
+          <>
+            <dt>{t('offer.itemsNet')}</dt>
+            <dd>{formatCents(offer.itemsNetCents)}</dd>
+            <dt>
+              {offer.discountPercent
+                ? tf('offer.discountPercent', { percent: formatInputNumber(offer.discountPercent) })
+                : t('offer.discount')}
+            </dt>
+            <dd>{formatCents(-offer.discountCents)}</dd>
+          </>
+        ) : null}
         <dt>{t('offer.net')}</dt>
         <dd>{formatCents(offer.netCents)}</dd>
-        {offer.taxLines.map((line) => (
-          <TaxRow key={line.ratePercent} rate={line.ratePercent} cents={line.taxCents} />
-        ))}
+        {/* 0 %: the note above says why (§ 13b, § 19). */}
+        {offer.taxLines
+          .filter((line) => line.taxCents !== 0)
+          .map((line) => (
+            <TaxRow key={line.ratePercent} rate={line.ratePercent} cents={line.taxCents} />
+          ))}
         <dt>
           <strong>{t('offer.gross')}</strong>
         </dt>

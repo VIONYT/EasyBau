@@ -232,6 +232,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Fristenwächter (integration)', () =
       { id: draft.id, date: '2026-12-20', detail: expect.stringContaining('versendet am 06.12.') },
     ])
     expect((await hints()).some((n) => n.kind === 'offer_followup')).toBe(false)
+    // A forgotten draft of a new version does not replace what the customer has.
+    const version = await office.post(`/api/v1/documents/${draft.id}/versions`)
+    expect(version.statusCode, version.body).toBe(201)
+    expect(await offer()).toHaveLength(1)
+    await office.delete(`/api/v1/documents/${version.json().id}`)
+    // Three months later nobody waits for it, and a closed project needs no offer.
+    day('2027-03-10')
+    expect(await offer()).toEqual([])
     day('2026-12-20')
     expect((await hints()).filter((n) => n.kind === 'offer_followup')).toHaveLength(1)
     await office.post(`/api/v1/documents/${draft.id}/status`, { status: 'accepted' })
@@ -251,6 +259,15 @@ describe.skipIf(!process.env.DATABASE_URL)('Fristenwächter (integration)', () =
       'M-001 Ziegel locker',
       'M-002 Rinne undicht',
     ])
+    // Reported as fixed: the office checks it, the worker has nothing to fix any more.
+    const extra = (
+      await office.post(`/api/v1/projects/${projectId}/defects`, {
+        title: 'Haken lose',
+        dueOn: '2026-12-23',
+        assigneeUserId: workerId,
+      })
+    ).json()
+    await worker.post(`/api/v1/defects/${extra.id}/status`, { status: 'fixed' })
     const due = (await hints(worker)).filter((n) => n.kind === 'defect_due')
     expect(due).toMatchObject([
       {
@@ -260,5 +277,18 @@ describe.skipIf(!process.env.DATABASE_URL)('Fristenwächter (integration)', () =
       },
     ])
     expect((await hints()).some((n) => n.kind === 'defect_due')).toBe(false)
+  })
+
+  it('reminds the Projektleitung when the person in charge has left the company', async () => {
+    await worker.post(`/api/v1/projects/${projectId}/defects`, {
+      title: 'Kabel frei',
+      dueOn: '2027-02-10',
+      assigneeUserId: workerId,
+    })
+    expect((await office.delete(`/api/v1/users/${workerId}`)).statusCode).toBe(204)
+    day('2027-02-09')
+    expect((await hints()).filter((n) => n.kind === 'defect_due')).toMatchObject([
+      { title: '1 Mangel ist zu beheben' },
+    ])
   })
 })

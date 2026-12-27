@@ -10,7 +10,7 @@ import type {
 } from '@easybau/schemas'
 import { Button, buttonClass } from '@easybau/ui'
 import { Fragment, useCallback, useEffect, useId, useState } from 'react'
-import { type ApiError, api, mutate } from '../api'
+import { ApiError, api, mutate } from '../api'
 import { formatDateTime } from '../format'
 import { Field, FormError, TextArea, useForm, value } from '../forms'
 import { type TextKey, t, tf } from '../i18n'
@@ -27,6 +27,10 @@ const localToday = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
+/** Checked here, because offline no server answers; marks the field like an error of the server. */
+const titleMissing = () =>
+  new ApiError(400, t('def.titleMissing'), { title: t('def.titleMissing') })
+
 /** M-007; the number comes from the server, so offline it follows with the transfer. */
 const numberOf = (d: Pick<DefectSummary, 'number'>) =>
   d.number === null ? t('def.numberLater') : defectNumber(d.number)
@@ -39,15 +43,24 @@ const assigneeFields = (a: Assignee) => ({
 })
 
 /** Contacts for Nachunternehmer: only with the right to see them, and never offline (ADR 0010). */
-function useContacts(me: Me, wanted: boolean): ContactSummary[] {
+function useContacts(me: Me): ContactSummary[] {
   const [contacts, setContacts] = useState<ContactSummary[]>([])
   const online = useOnline()
-  const allowed = wanted && online && me.permissions.includes('contacts.read')
+  const allowed = online && me.permissions.includes('contacts.read')
   useEffect(() => {
     if (!allowed) return
-    api<Page<ContactSummary>>('GET', '/api/v1/contacts?limit=100')
-      .then((page) => setContacts(page.items))
-      .catch(() => undefined)
+    const load = async () => {
+      const all: ContactSummary[] = []
+      let cursor: string | null = null
+      do {
+        const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+        const page: Page<ContactSummary> = await api('GET', `/api/v1/contacts?limit=100${query}`)
+        all.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      setContacts(all)
+    }
+    load().catch(() => undefined)
   }, [allowed])
   return contacts
 }
@@ -175,8 +188,9 @@ export function ProjectDefects({
           project={project}
           twoStep={list?.twoStep ?? true}
           onCancel={() => setCreating(false)}
-          onSaved={() => {
+          onSaved={(photoError) => {
             setCreating(false)
+            setError(photoError && tf('def.photoFailed', { reason: photoError }))
             load()
           }}
         />
@@ -275,10 +289,11 @@ function DefectForm({
   me: Me
   project: ProjectDetail
   twoStep: boolean
-  onSaved: () => void
+  /** Stored; a photo the server refused is reported, not a reason to keep the form open. */
+  onSaved: (photoError: string | null) => void
   onCancel: () => void
 }) {
-  const contacts = useContacts(me, true)
+  const contacts = useContacts(me)
   const [assignee, setAssignee] = useState<Assignee>(null)
   const [photos, setPhotos] = useState<File[]>([])
   const form = useForm(async (data) => {
@@ -290,7 +305,7 @@ function DefectForm({
       description: value(data, 'description') || null,
       dueOn: value(data, 'dueOn') || null,
     }
-    if (!fields.title) throw new Error(t('def.titleMissing'))
+    if (!fields.title) throw titleMissing()
     const summary: DefectSummary = {
       id,
       projectId: project.id,
@@ -333,6 +348,7 @@ function DefectForm({
         },
       ],
     })
+    let photoError: string | null = null
     for (const file of photos) {
       const filename = file.name || 'Foto.jpg'
       await mutate<DefectDetail>({
@@ -353,8 +369,11 @@ function DefectForm({
           }
         },
         alsoUpdate: [{ resource: listPath(project.id), apply: (list) => list }],
+      }).catch((err: ApiError) => {
+        photoError = err.message
       })
     }
+    return photoError
   }, onSaved)
   return (
     <form className="panel" onSubmit={form.onSubmit} noValidate>
@@ -584,6 +603,7 @@ export function DefectScreen({ me, id, navigate }: { me: Me; id: string; navigat
         resource={defectPath(id)}
         views={[listPath(defect.project.id)]}
         editable={canWrite}
+        removable={defect.status !== 'done'}
         apply={({ data }) => setDefect(data)}
         setError={setError}
       />
@@ -637,7 +657,7 @@ function DefectEdit({
   onCancel: () => void
 }) {
   const [members, setMembers] = useState<ProjectDetail['members']>([])
-  const contacts = useContacts(me, true)
+  const contacts = useContacts(me)
   const [assignee, setAssignee] = useState<Assignee>(defect.assignee)
   useEffect(() => {
     api<ProjectDetail>('GET', `/api/v1/projects/${defect.project.id}`)
@@ -651,7 +671,7 @@ function DefectEdit({
       description: value(data, 'description') || null,
       dueOn: value(data, 'dueOn') || null,
     }
-    if (!next.title) throw new Error(t('def.titleMissing'))
+    if (!next.title) throw titleMissing()
     const changed: Record<string, string | null> = Object.fromEntries(
       Object.entries(next).filter(([key, v]) => v !== defect[key as keyof typeof next]),
     )

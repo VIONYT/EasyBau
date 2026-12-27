@@ -163,6 +163,17 @@ export interface QueuedChange<T> {
   alsoUpdate?: { resource: string; apply: (current: unknown) => unknown }[]
 }
 
+/**
+ * Shows a change in the other cached views. Also after a change was sent at once: while a photo of it
+ * still waits in the outbox, the list is read from the device.
+ */
+export async function updateViews(views: QueuedChange<unknown>['alsoUpdate']) {
+  for (const view of views ?? []) {
+    const cached = await readCache(db(), view.resource)
+    if (cached) await writeCache(db(), view.resource, view.apply(cached.data), cached.etag)
+  }
+}
+
 /** Puts a change into the outbox and shows it locally right away. */
 export async function queueChange<T>(
   change: QueuedChange<T>,
@@ -172,10 +183,7 @@ export async function queueChange<T>(
   const current = await readCache<T>(db(), change.resource)
   const next = change.optimistic(current?.data as T | undefined)
   await writeCache(db(), change.resource, next, current?.etag ?? null)
-  for (const other of change.alsoUpdate ?? []) {
-    const cached = await readCache(db(), other.resource)
-    if (cached) await writeCache(db(), other.resource, other.apply(cached.data), cached.etag)
-  }
+  await updateViews(change.alsoUpdate)
   await db().outbox.add({
     owner,
     method: change.method,

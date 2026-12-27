@@ -36,8 +36,8 @@ describe('Mängel', () => {
     expect(defectNumber(7)).toBe('M-007')
     expect(defectNumber(1234)).toBe('M-1234')
     expect(
-      defectsFromText('- Fenster klemmt\r\n\n 2) Fuge offen \n3. Kratzer\n• Tür\n10 mm Spalt'),
-    ).toEqual(['Fenster klemmt', 'Fuge offen', 'Kratzer', 'Tür', '10 mm Spalt'])
+      defectsFromText('- Fenster klemmt\r\n\n Fuge offen \n2. OG Bad: Kratzer\n• Tür\n10 mm Spalt'),
+    ).toEqual(['Fenster klemmt', 'Fuge offen', '2. OG Bad: Kratzer', 'Tür', '10 mm Spalt'])
     expect(defectsFromText('  \n')).toEqual([])
   })
 })

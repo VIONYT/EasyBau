@@ -404,11 +404,18 @@ export async function invoiceFinalizeCheck(
     }
   }
 
-  // Online-Annahme withdrawn after the Auftragsbestätigung or an invoice: a person must decide.
+  // Online-Annahme withdrawn after the Auftragsbestätigung or an invoice, or positions of a
+  // withdrawn Angebot in this invoice: a person must decide.
   const withdrawn = await tx<{ number: string; on: string }[]>`
+    with recursive chain as (
+      select i.id, i.source_item_id, i.document_id from document_item i where i.document_id = ${doc.id}
+      union
+      select s.id, s.source_item_id, s.document_id from chain c join document_item s on s.id = c.source_item_id
+    )
     select d.number, to_char(r.withdrawn_at at time zone 'Europe/Berlin', 'DD.MM.YYYY') as on
     from offer_response r join document d on d.id = r.document_id
-    where d.project_id = ${doc.projectId} and r.withdrawn_at is not null and d.status = 'accepted'`
+    where d.project_id = ${doc.projectId} and r.withdrawn_at is not null
+      and (d.status = 'accepted' or d.id in (select document_id from chain))`
   for (const offer of doc.type === 'invoice' ? withdrawn : []) {
     warnings.push({
       field: 'items',

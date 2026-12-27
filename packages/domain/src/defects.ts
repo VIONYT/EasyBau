@@ -25,10 +25,13 @@ export function defectStep(input: {
 /** M-007: number of a Mangel within its project. */
 export const defectNumber = (n: number) => `M-${String(n).padStart(3, '0')}`
 
-/** Mängel written as text in an Abnahmeprotokoll: one per line, without bullets and numbers. */
+/**
+ * Mängel written as text in an Abnahmeprotokoll: one per line, without bullets. Numbers stay: „2. OG
+ * Bad“ is a floor, not the second entry of a list.
+ */
 export function defectsFromText(text: string): string[] {
   return text
     .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*(?:[-–•*]|\d{1,3}[.)])\s+/, '').trim())
+    .map((line) => line.replace(/^\s*[-–•*]\s+/, '').trim())
     .filter((line) => line.length > 0)
 }

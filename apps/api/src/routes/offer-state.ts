@@ -17,8 +17,10 @@ export async function offerClosed(tx: Tx, documentId: string): Promise<string | 
     select d.status, coalesce(d.valid_until < ${todayOf(tx)}::date, false) as expired,
            -- Only a finished newer version replaces it; a forgotten draft does not.
            exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft') as replaced,
+           -- Confirmed, or billed at once (small jobs without an Auftragsbestätigung).
            exists (select 1 from document o where o.source_document_id = d.id
-                   and o.type = 'order_confirmation' and o.status not in ('draft', 'cancelled')) as ordered,
+                   and o.type in ('order_confirmation', 'invoice')
+                   and o.status not in ('draft', 'cancelled')) as ordered,
            exists (select 1 from offer_response r where r.document_id = d.id) as answered
     from document d where d.id = ${documentId} and d.purged_at is null
       and d.type in ('quote', 'change_order')`
@@ -38,10 +40,17 @@ export async function consumerLinkProblem(tx: Tx): Promise<string | null> {
     return 'Für Privatkunden fehlt die Widerrufsbelehrung (Einstellungen › Dokumente).'
   if (!servicesOf(tx)?.config.SMTP_ENABLED)
     return 'Für Privatkunden muss der E-Mail-Versand eingerichtet sein: Sie müssen Auftrag und Widerruf per E-Mail bestätigen.'
+  const [company] = await tx<{ state: string | null }[]>`
+    select federal_state as state from tenant where id = current_tenant_id()`
+  if (!company?.state)
+    return 'Für Privatkunden fehlt das Bundesland (Einstellungen › Firma): Es bestimmt die Feiertage für die Widerrufsfrist.'
   return null
 }
 
-/** Withdrawn by the customer: no Auftragsbestätigung and no further billing without a check. */
+/**
+ * Withdrawn by the customer: no Auftragsbestätigung and no further billing without a check. After
+ * the Widerrufsfrist it counts only when the office has accepted it (Angebot „abgelehnt“).
+ */
 export async function withdrawnOffer(
   tx: Tx,
   documentId: string | null | undefined,
@@ -50,8 +59,31 @@ export async function withdrawnOffer(
   const [row] = await tx<{ number: string; at: string }[]>`
     select d.number, ${ISO(tx, 'r.withdrawn_at')} as at
     from offer_response r join document d on d.id = r.document_id
-    where r.document_id = ${documentId} and r.withdrawn_at is not null`
+    where r.document_id = ${documentId} and r.withdrawn_at is not null
+      and (d.status = 'rejected'
+           or (r.withdrawn_at at time zone 'Europe/Berlin')::date <= r.withdrawal_until)`
   return row ? { number: row.number, on: todayIn(Date.parse(row.at)) } : null
+}
+
+/**
+ * Is there something finalized that rests on the accepted offer – an Auftragsbestätigung of the
+ * Angebot or an invoice with positions of the Nachtrag? Then the office decides what follows.
+ */
+export async function builtUpon(tx: Tx, documentId: string): Promise<boolean> {
+  const [row] = await tx<{ used: boolean }[]>`
+    with recursive billed as (
+      select i.id, i.source_item_id, i.document_id
+      from document_item i join document d on d.id = i.document_id
+      where d.project_id = (select project_id from document where id = ${documentId})
+        and d.type = 'invoice' and d.status not in ('draft', 'cancelled')
+        and d.invoice_kind is distinct from 'cancellation'
+      union
+      select s.id, s.source_item_id, s.document_id from billed b join document_item s on s.id = b.source_item_id
+    )
+    select exists (select 1 from document where source_document_id = ${documentId}
+                   and type = 'order_confirmation' and status not in ('draft', 'cancelled'))
+        or exists (select 1 from billed where document_id = ${documentId}) as used`
+  return row?.used ?? false
 }
 
 /** Link, answer and withdrawal for the document screen (on an AB: those of its Angebot). */

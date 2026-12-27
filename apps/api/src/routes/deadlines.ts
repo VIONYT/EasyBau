@@ -23,6 +23,8 @@ import { listInvoices } from './receivables.js'
 
 /** Days before the deadline the reminder starts. */
 const LEAD = { warranty: 30, retention: 14, ownExemption: 60, exemption: 30, defect: 1 } as const
+/** Unanswered offers leave the list this many days after they were sent (still on the Übersicht). */
+const OFFER_DAYS = 90
 /** The list looks this far ahead. */
 const HORIZON_DAYS = 365
 
@@ -34,11 +36,12 @@ export interface Deadline extends DeadlineItem {
 /** Offers still waiting for the customer (also used by the Übersicht). */
 export const openOfferCondition = (tx: Tx) => tx`
   d.type in ('quote', 'cost_estimate', 'change_order') and d.status in ('finalized', 'sent')
-  -- An Angebot with an Auftragsbestätigung is decided, even when its status was not set.
+  -- With an Auftragsbestätigung or an invoice it is decided, even when its status was not set.
   and not exists (select 1 from document o where o.source_document_id = d.id
-                  and o.type = 'order_confirmation' and o.status <> 'cancelled')
-  -- Replaced by a newer version (P2.12): only the newest version is open.
-  and not exists (select 1 from document v where v.previous_version_id = d.id)
+                  and ((o.type = 'order_confirmation' and o.status <> 'cancelled')
+                       or (o.type = 'invoice' and o.status not in ('draft', 'cancelled'))))
+  -- Replaced by a finished newer version (P2.12); a forgotten draft does not replace it.
+  and not exists (select 1 from document v where v.previous_version_id = d.id and v.status <> 'draft')
   and p.archived_at is null`
 
 const OFFER: Record<string, string> = {
@@ -173,7 +176,7 @@ async function exemptions(tx: Tx, auth: AuthContext, until: string): Promise<Dea
   ]
 }
 
-async function offers(tx: Tx, auth: AuthContext): Promise<Deadline[]> {
+async function offers(tx: Tx, auth: AuthContext, today: string): Promise<Deadline[]> {
   const rows = await tx<
     {
       id: string
@@ -195,7 +198,11 @@ async function offers(tx: Tx, auth: AuthContext): Promise<Deadline[]> {
               select 1 from project_member m where m.project_id = p.id and m.user_id = ${auth.userId})) as own
     from document d join project p on p.id = d.project_id left join contact c on c.id = d.contact_id
     where ${openOfferCondition(tx)} and ${projectVisibility(tx, auth)}
-    order by coalesce(d.sent_at, d.finalized_at) limit 500`
+      and coalesce(d.sent_at, d.finalized_at) >= ${addDays(today, -OFFER_DAYS)}::date
+      -- A closed project needs no Angebot any more; a Nachtrag may still have to be agreed and paid.
+      and (d.type = 'change_order' or not exists (
+             select 1 from project_status s where s.id = p.status_id and s.is_closed))
+    order by coalesce(d.sent_at, d.finalized_at) desc limit 500`
   return rows.map((d) => ({
     kind: 'offer_followup',
     id: d.id,
@@ -251,7 +258,8 @@ async function defects(tx: Tx, auth: AuthContext, until: string): Promise<Deadli
 
 /**
  * Mängel this person has to fix, or recorded and gave to nobody of the team: one reminder per
- * project and deadline, not one per defect (an Abnahme can leave dozens with the same date).
+ * project and deadline, not one per defect (an Abnahme can leave dozens with the same date). When
+ * that person has left the company, the Projektleitung is reminded instead.
  */
 export async function defectReminders(tx: Tx, auth: AuthContext): Promise<Deadline[]> {
   const rows = await tx<
@@ -267,8 +275,10 @@ export async function defectReminders(tx: Tx, auth: AuthContext): Promise<Deadli
            json_build_object('number', p.number, 'name', p.name) as project,
            to_char(d.due_on, 'YYYY-MM-DD') as date, count(*)::int as n
     from defect d join project p on p.id = d.project_id
-    where d.status <> 'done' and d.due_on is not null and p.archived_at is null
-      and coalesce(d.assignee_user_id, d.created_by) = ${auth.userId}
+    where d.status = 'open' and d.due_on is not null and p.archived_at is null
+      and (coalesce(d.assignee_user_id, d.created_by) = ${auth.userId}
+           or (${auth.permissions.has('project.write')} and not exists (
+                 select 1 from membership m where m.user_id = coalesce(d.assignee_user_id, d.created_by))))
       and ${projectVisibility(tx, auth)}
     group by d.project_id, d.due_on, p.number, p.name`
   return rows.map((r) => ({
@@ -291,7 +301,7 @@ export async function loadDeadlines(tx: Tx, auth: AuthContext, today: string): P
     ...(may('project.write') ? await warranties(tx, auth, until, today) : []),
     ...(may('document.read') && may('payment.write') ? await retentions(tx, auth, today) : []),
     ...(await exemptions(tx, auth, until)),
-    ...(may('document.read') ? await offers(tx, auth) : []),
+    ...(may('document.read') ? await offers(tx, auth, today) : []),
     ...(await defects(tx, auth, until)),
   ]
   return items

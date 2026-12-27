@@ -520,6 +520,7 @@ describe('Mängelliste', () => {
     // Addressed to the Nachunternehmer: not repeated at every entry.
     const own = defectLetter({ ...list, assignee: 'Schmidt', defects: [defect] }, context)
     expect(JSON.stringify(own.body.blocks)).not.toContain('Zuständig')
+    expect(own.info).toContainEqual({ label: 'Zuständig', value: 'Schmidt' })
     expect(defectLetter({ ...list, assignee: null, defects: [] }, context).body.blocks).toEqual([
       { kind: 'text', text: 'Keine offenen Mängel.' },
     ])
