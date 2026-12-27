@@ -8,7 +8,7 @@
 - **Rechnungsanschrift**, **E-Mail und Telefon** (beliebig viele), **Abweichender Rechnungsempfänger** (z. B. Hausverwaltung statt Eigentümer) und **Weitere Anschriften** (Lieferanschrift, sonstige). Im Dokumentkopf wählen Sie unter **Anschrift**, welche Anschrift ein Dokument bekommt (Standard: Rechnungsempfänger, sonst Hauptanschrift).
 - **Ansprechpartner:** Personen mit **+ Organisation** verknüpfen, z. B. „Klara Klee – Buchhaltung bei Hausverwaltung Klee GmbH“.
 - **Steuer:** USt-IdNr. (Pflicht bei § 13b), **E-Rechnung:** Format (ZUGFeRD, XRechnung UBL/CII) und **Leitweg-ID** für öffentliche Auftraggeber.
-- **Zahlungsbedingung** je Kunde, **Kreditorennummer** für Lieferanten (DATEV).
+- **Zahlungsbedingung** je Kunde, **Kreditorennummer** für Lieferanten (DATEV), **Freistellungsbescheinigung gültig bis** für Nachunternehmer: EasyBau erinnert 30 Tage vorher.
 - **Archivieren** statt löschen – archivierte Kontakte bleiben in alten Belegen erhalten.
 - **Farbe** zum Markieren; in der Liste filtern Sie über die Farbfelder.
 - Der **Ansprechpartner** („z. Hd.“) eines Dokuments steht auch in der E-Rechnung (Ansprechpartner des Käufers).
@@ -27,12 +27,12 @@ Gibt es einen Kunden doppelt, öffnen Sie die Dublette und wählen **Mit anderem
 
 Fragt ein Kunde nach seinen Daten oder verlangt die Löschung (DSGVO), finden Sie beides im Kontakt unter **Datenschutz**:
 
-- **Auskunft herunterladen** erstellt eine Datei mit allem, was zu diesem Kontakt gespeichert ist: Stammdaten, Anschriften, Kommunikationswege, Projekte, Dokumente, Eingangsrechnungen, gesendete E-Mails sowie Zwecke, Rechtsgrundlagen und Speicherdauer. Die Datei können Sie dem Kunden übergeben (sie ist zugleich maschinenlesbar, Art. 20). Jede Auskunft wird im Änderungsprotokoll vermerkt.
+- **Auskunft herunterladen** erstellt eine Datei mit allem, was zu diesem Kontakt gespeichert ist: Stammdaten, Anschriften, Kommunikationswege, Projekte, Dokumente, Online-Antworten, zugewiesene Mängel, Eingangsrechnungen, gesendete E-Mails sowie Zwecke, Rechtsgrundlagen und Speicherdauer. Die Datei können Sie dem Kunden übergeben (sie ist zugleich maschinenlesbar, Art. 20). Jede Auskunft wird im Änderungsprotokoll vermerkt.
 - **Löschen (DSGVO)** zeigt zuerst, was passiert:
   - Steht der Kontakt in **keinem festgeschriebenen Beleg**, wird er sofort und endgültig anonymisiert (Name, Anschriften, Kommunikationswege und Verknüpfungen werden gelöscht).
   - Steht er in **Rechnungen oder anderen festgeschriebenen Belegen**, müssen diese aufbewahrt werden (§ 147 AO, § 257 HGB). Der Kontakt wird dann bis zum Ende der Aufbewahrungsfrist **gesperrt**: Er lässt sich nicht mehr ändern und nicht mehr für neue Projekte oder Dokumente verwenden. Am Tag nach Fristende löscht EasyBau ihn automatisch.
 
-Festgeschriebene Belege selbst behalten ihre Empfängerdaten unverändert (GoBD). Die alten Werte des Kontakts werden auch aus dem Änderungsprotokoll entfernt. Bei **Privatkunden** verlieren deren Projekte Namen, Beschreibung und Baustellenanschrift und werden archiviert; Dateien, Fotos und Berichte in diesen Projekten nennt der Löschdialog – prüfen Sie sie in der Ablage und löschen Sie, was nicht mehr gebraucht wird.
+Festgeschriebene Belege selbst behalten ihre Empfängerdaten unverändert (GoBD). Die alten Werte des Kontakts werden auch aus dem Änderungsprotokoll entfernt. Bei **Privatkunden** verlieren deren Projekte Namen, Beschreibung und Baustellenanschrift und werden archiviert; Dateien, Fotos, Berichte und Mängel in diesen Projekten nennt der Löschdialog – prüfen Sie sie in der Ablage und löschen Sie, was nicht mehr gebraucht wird.
 
 ## Stammdaten
 

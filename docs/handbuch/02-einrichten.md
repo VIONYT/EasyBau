@@ -10,14 +10,14 @@ Nach der Installation fragt EasyBau einmalig nach dem **Einrichtungscode** (vom 
 
 | Bereich | Was Sie dort einstellen |
 |---|---|
-| **Firma** | Anschrift, Steuernummer bzw. USt-IdNr., Bankverbindung (IBAN), E-Mail, Bundesland (Feiertage). Ohne Anschrift und Steuernummer lässt sich keine Rechnung festschreiben (§ 14 UStG). |
+| **Firma** | Anschrift, Steuernummer bzw. USt-IdNr., Bankverbindung (IBAN), E-Mail, Bundesland (Feiertage), Ablauf der eigenen Freistellungsbescheinigung (§ 48b EStG). Ohne Anschrift und Steuernummer lässt sich keine Rechnung festschreiben (§ 14 UStG). |
 | **Nummernkreise** | Muster für Angebote, Aufträge, Rechnungen usw., z. B. `R{JJ}-{Nummer}`, jährlich neu beginnend oder fortlaufend. Nummern werden lückenlos erst beim Festschreiben vergeben. |
 | **Zahlungsbedingungen** | Zahlungsziel und Skonto; Standard für alle Kunden oder je Kunde im Kontakt. |
 | **Steuersätze**, **Einheiten** | 19 %, 7 %, 0 % und § 13b sind vorhanden; Einheiten mit UN/ECE-Code für die E-Rechnung. |
 | **Zuschläge**, **Lohngruppen** | Grundlage der Kalkulation: Kosten je Stunde und Zuschlag ergeben den Stundenverrechnungssatz. |
 | **Arbeitszeiten**, **Feiertage** | Gesetzliche Feiertage Ihres Bundeslands werden berechnet; örtliche Feiertage tragen Sie selbst ein. |
 | **Textbausteine** | Anfangs- und Schlusstexte für Dokumente. |
-| **Dokumente** | Lohnkostenanteil nach § 35a ausweisen (Standard: Rechnungen an Privatpersonen), kumulierte oder einzelne Abschläge, Dateinamen (gilt für Dokumente, Mahnungen, Aufmaßblätter, Berichte und XRechnung-Dateien), automatische Anhänge (z. B. AGB) je Dokumentart und für Mahnungen; alte Fassungen mit **Nicht mehr anbieten** ausblenden (sie bleiben gespeichert). |
+| **Dokumente** | Lohnkostenanteil nach § 35a ausweisen (Standard: Rechnungen an Privatpersonen), kumulierte oder einzelne Abschläge, Dateinamen (gilt für Dokumente, Mahnungen, Aufmaßblätter, Berichte und XRechnung-Dateien), automatische Anhänge (z. B. AGB) je Dokumentart und für Mahnungen; alte Fassungen mit **Nicht mehr anbieten** ausblenden (sie bleiben gespeichert). **Mängel abschließen** in einem oder zwei Schritten (Kapitel 7). **Widerrufsbelehrung** für die Online-Annahme durch Privatkunden (Kapitel 5). |
 | **Briefpapier** | Briefkopf nach DIN 5008 Form B mit Logo, Absenderzeile und Fußzeile – direkt auf der Seite bearbeiten (unten). |
 | **Ablage** | Ordnervorlage für neue Projekte (z. B. Pläne, Fotos, Verträge). |
 | **DATEV** | Kontenrahmen SKR03/SKR04, Berater- und Mandantennummer, Erlös- und Aufwandskonten. |

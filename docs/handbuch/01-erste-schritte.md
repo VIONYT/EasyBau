@@ -59,6 +59,7 @@ Waren Sie das nicht, ändern Sie sofort Ihr Passwort (oder nutzen **Passwort ver
 ## Übersicht (Startseite)
 
 - **Offene Forderungen** – offen, überfällig, angemahnt; mit **Beträge ausblenden**, wenn jemand mitliest.
+- **Fristen** – die nächsten Fristen; **Alle Fristen** öffnet die ganze Liste (unten).
 - **Eingangsrechnungen zu prüfen**
 - **Heute auf der Baustelle** – die Projekte, auf denen Sie heute eingeplant sind (Plantafel), sonst Ihre Projekte, die heute laufen; **Bericht erfassen** öffnet direkt das Bautagebuch. Hat das Projekt Koordinaten und hat der Betreiber das Wetter eingeschaltet, steht darunter das Wetter des Tages (6–18 Uhr).
 - **Offene Angebote und Nachträge** und **Zuletzt bearbeitete Projekte**.
@@ -67,9 +68,23 @@ Ohne Netz zeigt die Übersicht die Baustellen und Projekte vom Gerät; Beträge 
 
 ![Übersicht auf dem iPhone](../screenshots/iphone-uebersicht.png)
 
+## Fristen
+
+Die Seite **Fristen** sammelt, was leicht vergessen wird, sortiert nach Datum und mit dem Weg zum Projekt, Kontakt oder Dokument:
+
+| Frist | Woher sie kommt | Erinnerung |
+|---|---|---|
+| **Gewährleistung endet** | **Gewährleistung bis** im Projekt (Kapitel 4) | 30 Tage vorher |
+| **Sicherheitseinbehalt abrufen** | offene Einbehalte aus Rechnungen und **Einbehalt fällig am** im Projekt | 14 Tage vorher |
+| **Freistellungsbescheinigung läuft ab** (§ 48b EStG) | eigene unter **Einstellungen › Firma**, die der Nachunternehmer im Kontakt | 60 bzw. 30 Tage vorher |
+| **Offenes Angebot** | versendete Angebote, Kostenvoranschläge und Nachträge ohne Antwort | nach 14 Tagen, spätestens 3 Tage vor Ende der Bindefrist; 90 Tage nach dem Versand verschwindet es hier |
+| **Mangel** | Frist in der Mängelliste (Kapitel 7) | am Tag vorher |
+
+Jede Person sieht nur, wofür sie Rechte hat. Steht **Datum fehlt** daneben, ist etwas nachzutragen, z. B. die Gewährleistung nach einer Abnahme.
+
 ## Benachrichtigungen
 
-EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Für Regieberichte (Stundenlohnzettel) erinnert EasyBau die Projektmitglieder und wer den Bericht angelegt hat, wenn die Frist zum Vorlegen beim Auftraggeber (VOB/B § 15 Abs. 3) heute oder morgen endet oder vor höchstens einer Woche abgelaufen ist. Wer Eingangsrechnungen prüft, erfährt von jeder neuen Eingangsrechnung (hochgeladen oder per E-Mail eingegangen). Fristen in Berichten – etwa die Antwortfrist einer Bedenkenanzeige oder die Frist zur Mängelbeseitigung im Abnahmeprotokoll – melden sich genauso wie die Regiebericht-Frist. Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.
+EasyBau benachrichtigt Sie, wenn z. B. ein Bericht unterschrieben, ein Nachtrag beauftragt oder abgelehnt wurde oder eine Rechnung überfällig ist (nur mit Mahnrecht). Für Regieberichte (Stundenlohnzettel) erinnert EasyBau die Projektmitglieder und wer den Bericht angelegt hat, wenn die Frist zum Vorlegen beim Auftraggeber (VOB/B § 15 Abs. 3) heute oder morgen endet oder vor höchstens einer Woche abgelaufen ist. Wer Eingangsrechnungen prüft, erfährt von jeder neuen Eingangsrechnung (hochgeladen oder per E-Mail eingegangen). Fristen in Berichten – etwa die Antwortfrist einer Bedenkenanzeige oder die Frist zur Mängelbeseitigung im Abnahmeprotokoll – melden sich genauso wie die Regiebericht-Frist. Dazu kommen die Erinnerungen aus der Seite **Fristen**, zugewiesene und behobene Mängel und die Antwort eines Kunden auf ein online verschicktes Angebot, auch sein Widerruf. Gelesene Benachrichtigungen werden nach 90 Tagen automatisch entfernt.
 
 **Per E-Mail:** Unten auf der Seite **Benachrichtigungen** wählen Sie je Art, was Sie zusätzlich per E-Mail an Ihre Anmeldeadresse bekommen (Standard: nichts). Das geht nur, wenn der E-Mail-Versand eingerichtet ist. Darunter wählen Sie, ob jede Benachrichtigung **sofort** als eigene E-Mail kommt oder **einmal täglich morgens** als Zusammenfassung. Fristen und überfällige Rechnungen prüft EasyBau jeden Morgen ab 6 Uhr für alle – auch wenn niemand die App geöffnet hat.
 

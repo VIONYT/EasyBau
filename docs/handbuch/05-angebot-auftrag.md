@@ -39,6 +39,25 @@ Der Kunde nennt ein Budget? **Preis anpassen (Zielpreis)** – gewünschten Nett
 
 ![Druckansicht nach DIN 5008](../screenshots/macbook-angebot-druck.png)
 
+### Online-Annahme
+
+Statt auf Papier kann der Kunde ein fertiges Angebot (oder einen Nachtrag) online annehmen:
+
+1. **Online-Annahme › Link erstellen.** Ist der Kunde Verbraucher, setzen Sie das Häkchen **Privatkunde** (bei Personen ist es vorbelegt). Ohne Datum gilt der Link bis zum Ende der Bindefrist, sonst 30 Tage.
+2. Der Link steht danach im Text unter **Per E-Mail senden**. Sie können ihn auch kopieren; er wird nur einmal angezeigt. **Neuen Link erstellen** sperrt den alten, **Link sperren** schließt die Seite.
+3. Der Kunde öffnet den Link ohne Anmeldung, sieht Positionen, Preise und das PDF und tippt auf **Zahlungspflichtig beauftragen** oder **Angebot ablehnen**. Ein Name genügt, die gezeichnete Unterschrift ist freiwillig. Annehmen geht nur ganz; Wünsche schreibt der Kunde in die Nachricht.
+4. Sie bekommen sofort eine Benachrichtigung. Das Angebot steht auf **Beauftragt**, die **Annahmeerklärung (PDF)** mit Zeit und Prüfsumme liegt am Dokument. Die Auftragsbestätigung erstellen Sie wie gewohnt.
+
+**Privatkunden** haben bei einem online geschlossenen Vertrag in der Regel ein Widerrufsrecht. Deshalb geht das erst, wenn
+
+- Ihre **Widerrufsbelehrung** unter **Einstellungen › Dokumente** steht (amtliches Muster in der seit 19.06.2026 gültigen Fassung verwenden und prüfen lassen),
+- das Bundesland unter **Einstellungen › Firma** gewählt ist (Fällt das Fristende auf einen Feiertag, endet die Frist am nächsten Werktag.) und
+- der E-Mail-Versand eingerichtet ist, denn Auftrag und Widerruf müssen per E-Mail bestätigt werden.
+
+Der Kunde kann dann 14 Tage lang über denselben Link **Vertrag widerrufen**; er und Sie bekommen den Eingang mit Datum und Uhrzeit bestätigt. Beginnen Sie vor Ablauf der Frist nur, wenn der Kunde das verlangt hat (Häkchen auf der Seite, steht in der Annahmeerklärung). Nach einem rechtzeitigen Widerruf steht das Angebot auf **Abgelehnt**, und es lässt sich keine Auftragsbestätigung mehr daraus erstellen. Kommt der Widerruf nach Fristende oder gibt es schon eine Auftragsbestätigung oder Rechnung, bleibt der Auftrag stehen: Sie entscheiden und tippen gegebenenfalls auf **Widerruf annehmen** (eine Rechnung vorher stornieren). Kam die Bestätigung nicht an, senden Sie sie mit **Bestätigung erneut senden** noch einmal.
+
+EasyBau prüft nicht, ob Ihre Belehrung richtig ist und ob ein Kunde Verbraucher ist. Im Zweifel setzen Sie das Häkchen; auch eine Wohnungseigentümergemeinschaft kann Verbraucher sein.
+
 ### Versionen
 
 Ändert sich ein fertiges Angebot, legt **Neue Version anlegen** eine bearbeitbare Kopie an. Beim Fertigstellen bekommt sie die Nummer mit Zusatz, z. B. `A-00101-V2`. In der Übersicht zählt nur die neueste Version als offenes Angebot. Sobald eine neuere Version fertiggestellt ist, gelten ältere als **ersetzt**: Eine Auftragsbestätigung oder ein anderes Folgedokument lässt sich nur noch aus der neuesten Version erstellen.

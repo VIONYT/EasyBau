@@ -12,7 +12,7 @@ Die Projektliste lässt sich nach Text, **Status**, **Zeitraum** und **Mitarbeit
 
 ## Im Projekt
 
-Ein Projekt hat sechs Bereiche:
+Ein Projekt hat sieben Bereiche:
 
 | Bereich | Inhalt |
 |---|---|
@@ -21,9 +21,19 @@ Ein Projekt hat sechs Bereiche:
 | **Aufmaß** | Angebots- und Leistungsaufmaß (Kapitel 6) |
 | **Bautagebuch** | tägliche Bautagesberichte (Kapitel 7) |
 | **Berichte** | Regieberichte, Abnahme, Bedenken- und Behinderungsanzeige (Kapitel 7) |
+| **Mängel** | Mängelliste mit Fotos, Zuständigen und Fristen (Kapitel 7) |
 | **Ablage** | Pläne, Fotos, Verträge in Ordnern; **Foto aufnehmen** direkt mit der Handykamera |
 
 ![Projektübersicht](../screenshots/macbook-projekt.png)
+
+### Abnahme und Gewährleistung
+
+Unter **Bearbeiten** tragen Sie **Abnahme am** ein (ein unterschriebenes Abnahmeprotokoll füllt das Feld selbst, wenn es leer ist). Zwei Knöpfe schlagen die üblichen Fristen vor:
+
+- **VOB/B:** Gewährleistung 4 Jahre (§ 13 Abs. 4), Einbehalt fällig nach 2 Jahren (§ 17 Abs. 8),
+- **BGB:** 5 Jahre für beides (§ 634a).
+
+Das sind Vorschläge ohne Rechtsberatung. Es gilt, was im Vertrag steht, z. B. 2 Jahre für bestimmte Teile oder eine andere Frist für den Einbehalt; ändern Sie die Daten dann von Hand. EasyBau erinnert vor dem Ende (**Fristen**, Kapitel 1), auch wenn das Projekt schon archiviert ist.
 
 ### Kennzahlen
 
@@ -53,7 +63,7 @@ Hauptauftrag plus beauftragte Nachträge – und welche Nachträge angeboten, of
 
 ### Offline verfügbar machen
 
-Vor dem Weg auf eine Baustelle ohne Netz: **Offline verfügbar machen** speichert das Projekt mit Aufmaß und Bautagebuch auf dem Gerät (Kapitel 7).
+Vor dem Weg auf eine Baustelle ohne Netz: **Offline verfügbar machen** speichert das Projekt mit Aufmaß, Bautagebuch und Mängeln auf dem Gerät (Kapitel 7).
 
 ## Plantafel
 

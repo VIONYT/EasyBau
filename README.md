@@ -16,11 +16,11 @@ Sie betreiben EasyBau selbst mit `docker compose` – ohne Abo, ohne Cloud-Zwang
 
 | Bereich | Funktionen |
 |---|---|
-| **Angebot & Auftrag** | Leistungsverzeichnis mit Titeln, Pauschal-, Bedarfs- und Alternativpositionen, Bildern · Kalkulation je Position (Lohn, Material, Gerät, Fremdleistung) · Zielpreis · Versionen · Stammdaten mit DATANORM · Briefpapier nach DIN 5008 mit Editor · Versand per E-Mail |
-| **Baustelle** | Aufmaß mit Formeln, Räumen und gemeinsamem Aufmaß · Bautagebuch mit Wetter, Personal, Fotos · Regie-, Einsatz- und Abnahmeberichte, Bedenken- und Behinderungsanzeige · Unterschrift auf dem Gerät · **offline** mit Übertragung, sobald wieder Netz da ist |
+| **Angebot & Auftrag** | Leistungsverzeichnis mit Titeln, Pauschal-, Bedarfs- und Alternativpositionen, Bildern · Kalkulation je Position (Lohn, Material, Gerät, Fremdleistung) · Zielpreis · Versionen · Stammdaten mit DATANORM · Briefpapier nach DIN 5008 mit Editor · Versand per E-Mail · **Online-Annahme** durch den Kunden per Link, mit Widerruf für Privatkunden |
+| **Baustelle** | Aufmaß mit Formeln, Räumen und gemeinsamem Aufmaß · Bautagebuch mit Wetter, Personal, Fotos · Regie-, Einsatz- und Abnahmeberichte, Bedenken- und Behinderungsanzeige · Mängelliste mit Fotos, Zuständigen und Fristen · Unterschrift auf dem Gerät · **offline** mit Übertragung, sobald wieder Netz da ist |
 | **Nachträge** | Nachtragsangebote mit Nachweisen · Nachtrag aus Mehrmengen · (Teil-)Beauftragung · Vertragssumme je Projekt |
 | **Rechnungen** | Abschlags-, Teil- und Schlussrechnung mit Abschlagsaufstellung · Mengen aus dem Aufmaß · Regieberichte übernehmen · Festschreiben mit § 14-Prüfung · **E-Rechnung** (ZUGFeRD EN 16931, XRechnung) geprüft mit KoSIT · Storno ohne Nummernlücke · GiroCode |
-| **Forderungen** | Zahlungen, Skonto, Einbehalte, Kürzungen · Rechnungsliste · Zahlungserinnerung und Mahnungen mit Verzugszinsen · Mahnlauf |
+| **Forderungen** | Zahlungen, Skonto, Einbehalte, Kürzungen · Rechnungsliste · Zahlungserinnerung und Mahnungen mit Verzugszinsen · Mahnlauf · Erinnerung an Gewährleistung, Einbehalte, Freistellungsbescheinigungen und offene Angebote |
 | **Eingangsrechnungen** | Upload oder automatisch aus dem E-Mail-Postfach (IMAP, Microsoft 365, Google Workspace) · E-Rechnungen werden gelesen · Kosten auf Projekte und Betriebsbereiche · Projektkosten und Deckungsbeitrag |
 | **Steuer & GoBD** | Unveränderbare Belege, revisionssicheres Archiv (S3 Object Lock) · Änderungsprotokoll mit Hash-Kette · DATEV-Export · GoBD-Datenträgerüberlassung · befristeter Prüferzugang |
 | **Betrieb** | Nächtliche Sicherung, optional **verschlüsselt außer Haus** (restic) · Betriebs-Check · Anmeldung mit zweitem Faktor, Passkeys, Sicherheitsschlüsseln und optional über OIDC (VoidAuth, Authentik, Keycloak) · Rollen für Büro, Bauleitung, Baustelle und Steuerberatung |

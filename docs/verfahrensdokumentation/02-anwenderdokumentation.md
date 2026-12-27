@@ -11,6 +11,8 @@ Die Bedienung im Einzelnen beschreibt das [Benutzerhandbuch](../handbuch/README.
 | Stornorechnung | „Rechnung stornieren“ / „Rechnung korrigieren“ | sofort festgeschrieben | eigene neue Nummer |
 | Zahlungserinnerung / Mahnung | aus der überfälligen Rechnung | sofort | – (Verweis auf die Rechnung) |
 
+**Online-Annahme:** Angebote und Nachträge kann der Kunde über einen Link annehmen oder ablehnen. Gespeichert werden Name, Zeit, Nachricht und die Prüfsumme (SHA-256) des angenommenen PDFs; die Annahmeerklärung wird als PDF/A archiviert. Antwort und Widerruf eines Verbrauchers sind unveränderlich. [[Wird die Online-Annahme genutzt? Wer erstellt Links, wer bearbeitet Widerrufe?]]
+
 **Festschreiben** einer Rechnung (in einem Schritt, alles oder nichts):
 1. Prüfung der Pflichtangaben nach § 14 Abs. 4 UStG (Firma, Steuernummer, Leistungszeitraum, Empfänger …); Fehler verhindern das Festschreiben, Hinweise müssen bestätigt werden.
 2. Vergabe der Rechnungsnummer aus dem Nummernkreis.

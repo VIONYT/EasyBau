@@ -26,6 +26,8 @@ Nach **Fertigstellen** und Versand:
 - **Teilweise beauftragt** – die beauftragten Positionen ankreuzen und **Teilbeauftragung speichern**; nur diese zählen,
 - **Abgelehnt**.
 
+Der Kunde kann einen Nachtrag auch selbst online annehmen oder ablehnen, als Ganzes (**Online-Annahme**, Kapitel 5). Teilweise beauftragen geht nur hier im Büro.
+
 Projektmitglieder werden über die Entscheidung benachrichtigt; die **Vertragssumme** im Projekt aktualisiert sich.
 
 ## Mehr- und Mindermengen (VOB/B § 2 Abs. 3)

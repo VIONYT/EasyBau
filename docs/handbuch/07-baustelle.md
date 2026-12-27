@@ -42,6 +42,17 @@ Die Berechnung ist ein Hinweis – abweichende Vereinbarungen im Vertrag gehen v
 
 ![Bericht auf dem iPhone](../screenshots/iphone-bericht.png)
 
+## Mängel
+
+Unter **Mängel** im Projekt steht, was noch zu beheben ist – aus der Abnahme, einer Begehung oder einem Anruf des Kunden.
+
+- **Mangel erfassen:** kurz beschreiben, Ort, Frist, Fotos und **Zuständig**. Zuständig ist jemand aus dem Projektteam oder ein **Nachunternehmer** aus den Kontakten. Jeder Mangel bekommt eine Nummer (`M-001`), die nie neu vergeben wird.
+- Wer zuständig ist, wird benachrichtigt und am Tag vor der Frist erinnert. Nachunternehmer haben keinen Zugang: Filtern Sie nach der Firma und geben Sie die **Mängelliste als PDF** weiter.
+- **Behoben melden** (mit Rückmeldung und Foto), dann prüft die Projektleitung und setzt **Erledigt** oder **Wieder öffnen**. Reicht Ihrem Betrieb ein Schritt, stellen Sie das unter **Einstellungen › Dokumente › Mängel abschließen** um; dann setzt, wer den Mangel behebt, ihn direkt auf erledigt.
+- **Aus dem Abnahmeprotokoll:** Ein unterschriebenes Protokoll mit Text unter **Mängel** zeigt **In die Mängelliste übernehmen**. Jede Zeile wird ein eigener Mangel mit der Frist aus dem Protokoll. Ort und Zuständige tragen Sie danach nach.
+
+Erfassen, Fotografieren und Behoben melden geht auch ohne Netz; die Nummer kommt mit der Übertragung.
+
 ## Unterschreiben
 
 Unterschrieben wird mit Finger oder Stift direkt im Feld. Ihre eigene Unterschrift können Sie unter **Sicherheit › Meine Unterschrift** einmal hinterlegen und dann mit **Gespeicherte Unterschrift verwenden** einsetzen. Der Auftraggeber unterschreibt auf Ihrem Gerät.
@@ -51,7 +62,7 @@ Unterschrieben wird mit Finger oder Stift direkt im Feld. Ihre eigene Unterschri
 ## Ohne Netz arbeiten
 
 1. **Vorher** (mit Netz): im Projekt **Offline verfügbar machen**.
-2. **Auf der Baustelle**: neue Aufmaßblätter, Räume, Aufmaßzeilen, Bautagebuch und Fotos wie gewohnt erfassen; noch nicht übertragene Fotos sehen Sie als Vorschau vom Gerät. Oben zeigt eine Leiste, dass Sie offline sind und wie viele Änderungen warten.
+2. **Auf der Baustelle**: neue Aufmaßblätter, Räume, Aufmaßzeilen, Bautagebuch, Mängel und Fotos wie gewohnt erfassen; noch nicht übertragene Fotos sehen Sie als Vorschau vom Gerät. Oben zeigt eine Leiste, dass Sie offline sind und wie viele Änderungen warten.
 3. **Wieder mit Netz**: Die Änderungen werden automatisch übertragen, oder **Jetzt übertragen**. Lehnt der Server eine Änderung ab, sehen Sie den Grund und können **Erneut versuchen** oder **Verwerfen**.
 
 Ohne Netz nicht möglich: Unterschreiben, PDFs, Löschen von Berichten, Blättern und Fotos, Preise und Rechnungen – diese Knöpfe sind offline ausgeblendet und erscheinen wieder, sobald Netz da ist. Bitte die App vor dem Abmelden einmal mit Netz öffnen, damit nichts liegen bleibt.
