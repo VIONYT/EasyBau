@@ -41,7 +41,8 @@ export function createSql(
     idle_timeout: 30,
     connect_timeout: 5,
     onnotice: () => {},
-    ...(mode === 'runtime' ? { connection: { role: RUNTIME_ROLE } } : {}),
+    // JIT compiles a query for about a second before it runs; ours take a fraction of that.
+    ...(mode === 'runtime' ? { connection: { role: RUNTIME_ROLE, jit: 'off' } } : {}),
   })
 }
 
