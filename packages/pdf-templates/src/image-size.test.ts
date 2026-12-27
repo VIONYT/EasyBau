@@ -82,5 +82,10 @@ describe('image size from the header', () => {
     const damaged = png(1, 1, Buffer.alloc(3000))
     damaged.writeUInt8(0xff, damaged.indexOf('icc\0\0', 0, 'latin1') + 5)
     expect(withinPixelBudget(damaged)).toBe(true)
+    // … but it must not hide a second one, which the decoder would read instead.
+    const chunk = bomb.subarray(bomb.indexOf('iCCP') - 4, bomb.indexOf('IDAT') - 4)
+    const at = damaged.indexOf('IDAT') - 4
+    const hidden = Buffer.concat([damaged.subarray(0, at), chunk, damaged.subarray(at)])
+    expect(withinPixelBudget(hidden)).toBe(false)
   })
 })

@@ -63,7 +63,7 @@ import { documentSettings, laborShareDefault } from './document-settings.js'
 import { checkEvidence, resolveEvidence } from './evidence.js'
 import { liveIssuer } from './letterhead.js'
 import { notify, projectMembersExcept } from './notifications.js'
-import { builtUpon, loadOffer, withdrawnOffer } from './offer-state.js'
+import { isBilled, loadOffer, withdrawnOffer } from './offer-state.js'
 import { loadReceivable, todayOf } from './receivable-state.js'
 
 const projectParam = z.object({ id: z.uuid('Ungültige ID.') })
@@ -1852,11 +1852,8 @@ export function registerDocumentRoutes(app: FastifyInstance, services: Services)
       if (status === 'partially_accepted' && d.type !== 'change_order') {
         throw new HttpError(409, 'Teilweise beauftragen lassen sich nur Nachträge.')
       }
-      if (withdrawal && (await builtUpon(tx, id))) {
-        throw new HttpError(
-          409,
-          'Dazu gibt es eine Auftragsbestätigung oder Rechnung. Eine Rechnung bitte zuerst stornieren.',
-        )
+      if (withdrawal && (await isBilled(tx, id))) {
+        throw new HttpError(409, 'Dazu gibt es eine Rechnung. Bitte zuerst stornieren.')
       }
       if (!withdrawal && !allowed[status]?.includes(d.status)) {
         throw new HttpError(

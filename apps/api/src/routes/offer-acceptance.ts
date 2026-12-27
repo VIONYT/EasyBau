@@ -424,7 +424,7 @@ async function queueWithdrawalReceipt(
 }
 
 /**
- * Tells whoever wrote the offer and the project team. The text goes only to people who may read
+ * Tells the project team and whoever wrote the offer and can still see it. The text goes only to people who may read
  * documents (customers write about prices in it); is none of them left, to the office. With `crew`
  * the others of the team get the title: they must not go on with a Nachtrag that was withdrawn.
  */
@@ -437,7 +437,7 @@ async function tellOffice(
   const people = await tx<{ id: string; involved: boolean; reads: boolean; office: boolean }[]>`
     select m.user_id as id, 'document.read' = any(r.permissions) as reads,
            'document.write' = any(r.permissions) and 'project.read_all' = any(r.permissions) as office,
-           m.user_id = d.created_by or exists (
+           (m.user_id = d.created_by and 'project.read_all' = any(r.permissions)) or exists (
              select 1 from project_member pm
              where pm.project_id = d.project_id and pm.user_id = m.user_id) as involved
     from document d cross join membership m join role r on r.id = m.role_id

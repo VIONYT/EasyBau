@@ -10,14 +10,15 @@ import { ISO, todayIn, todayOf } from './receivable-state.js'
  */
 
 /**
- * SQL for the offer `d`: something finalized rests on it – an Auftragsbestätigung, or an invoice made
- * from it or with its positions (also through a Lieferschein or a corrected invoice). The billed
- * positions are followed back to their offers once for all rows; `one` limits that to the project
- * when only a single offer is looked at.
+ * SQL for the offer `d`: it is billed – by an invoice made from it or with its positions (also through
+ * an Auftragsbestätigung, a Lieferschein or a corrected invoice). The billed positions are followed
+ * back to their offers once for all rows; `one` limits that to the project when only a single offer
+ * is looked at. An offer that was only copied into the billed one stays open; a Kostenvoranschlag
+ * that became an Angebot does not.
  */
-export const builtUponCondition = (tx: Tx, one = false) => tx`(
+const billedCondition = (tx: Tx, one: boolean) => tx`(
   exists (select 1 from document b where b.source_document_id = d.id
-          and b.type in ('order_confirmation', 'invoice') and b.status not in ('draft', 'cancelled')
+          and b.type = 'invoice' and b.status not in ('draft', 'cancelled')
           and b.invoice_kind is distinct from 'cancellation')
   or d.id in (
     with recursive billed as (
@@ -25,16 +26,32 @@ export const builtUponCondition = (tx: Tx, one = false) => tx`(
       where i.source_item_id is not null and b.type = 'invoice' and b.status not in ('draft', 'cancelled')
         and b.invoice_kind is distinct from 'cancellation' ${one ? tx`and b.project_id = d.project_id` : tx``}
       union
-      select s.source_item_id from billed join document_item s on s.id = billed.id
-      where s.source_item_id is not null
+      select s.source_item_id
+      from billed join document_item s on s.id = billed.id join document sd on sd.id = s.document_id
+      join document_item t on t.id = s.source_item_id join document td on td.id = t.document_id
+      where sd.type not in ('quote', 'cost_estimate', 'change_order')
+         or (sd.type = 'quote' and td.type = 'cost_estimate')
     )
     select distinct s.document_id from billed join document_item s on s.id = billed.id))`
+
+/** SQL for the offer `d`: billed, or confirmed by an Auftragsbestätigung. */
+export const builtUponCondition = (tx: Tx, one = false) => tx`(
+  exists (select 1 from document b where b.source_document_id = d.id
+          and b.type = 'order_confirmation' and b.status not in ('draft', 'cancelled'))
+  or ${billedCondition(tx, one)})`
 
 /** Something finalized rests on the offer: then the office decides what a withdrawal means. */
 export async function builtUpon(tx: Tx, documentId: string): Promise<boolean> {
   const [row] = await tx<{ built: boolean }[]>`
     select ${builtUponCondition(tx, true)} as built from document d where d.id = ${documentId}`
   return row?.built ?? false
+}
+
+/** Billed: the invoice has to be cancelled before the office can take the order back. */
+export async function isBilled(tx: Tx, documentId: string): Promise<boolean> {
+  const [row] = await tx<{ billed: boolean }[]>`
+    select ${billedCondition(tx, true)} as billed from document d where d.id = ${documentId}`
+  return row?.billed ?? false
 }
 
 /** Why the customer cannot answer this Angebot or Nachtrag (any more); null = still open. */

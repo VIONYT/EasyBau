@@ -303,14 +303,63 @@ describe.skipIf(!process.env.DATABASE_URL)('Online-Annahme (integration)', () =>
     ])
   })
 
-  it('tells the office when nobody of the team may read documents', async () => {
+  it('tells the office when whoever wrote the offer can no longer see the project', async () => {
     await saveNotice()
-    const { id, token } = await acceptedByConsumer()
+    const invite = await office.post('/api/v1/invitations', {
+      email: 'bauleitung@example.test',
+      roleKey: 'project_lead',
+    })
+    const lead = new Client(h.app)
+    const joined = await lead.post('/api/v1/invitations/accept', {
+      token: new URL(invite.json().acceptUrl).hash.slice(1),
+      displayName: 'Bauleitung',
+      password: 'bauleitung-passwort-1',
+    })
+    const { projectId, id, token } = await acceptedByConsumer()
+    const leadId = joined.json().me.user.id
     await h.adminSql`alter table document disable trigger user`
-    await h.adminSql`update document set created_by = null where id = ${id}`
+    await h.adminSql`update document set created_by = ${leadId} where id = ${id}`
     await h.adminSql`alter table document enable trigger user`
+    expect((await lead.get(`/api/v1/projects/${projectId}`)).statusCode).toBe(404)
     await call('withdraw', { token, name: 'Erika Muster', email: 'erika@example.test' })
     expect((await hints())[0]?.title).toContain('Widerruf:')
+    expect(((await lead.get('/api/v1/notifications')).json() as NotificationList).items).toEqual([])
+  })
+
+  it('leaves an offer open when only a copy of it was billed', async () => {
+    const projectId = await project(company)
+    const id = await document(projectId, { type: 'quote' }, { contactId: company })
+    const token = await link(id)
+    const copy = await document(projectId, { type: 'quote', sourceDocumentId: id })
+    const invoice = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: copy },
+      { finalize: false },
+    )
+    await office.patch(`/api/v1/documents/${invoice}`, { serviceFrom: '2026-12-20' })
+    const done = await office.post(`/api/v1/documents/${invoice}/finalize`, {})
+    expect(done.statusCode, done.body).toBe(200)
+    expect((await call('lookup', { token })).statusCode).toBe(200)
+    expect((await get(id)).offer?.blocked).toBeNull()
+    expect((await get(copy)).offer?.blocked).toContain('schon entschieden')
+  })
+
+  it('lets the office accept a withdrawal although the Auftragsbestätigung is finished', async () => {
+    const { projectId, id, token } = await acceptedByConsumer()
+    const order = await document(projectId, { type: 'order_confirmation', sourceDocumentId: id })
+    await call('withdraw', { token, name: 'Erika Muster', email: 'erika@example.test' })
+    // The office decides, because there is an Auftragsbestätigung.
+    expect((await get(id)).status).toBe('accepted')
+    const rejected = await office.post(`/api/v1/documents/${id}/status`, { status: 'rejected' })
+    expect(rejected.statusCode, rejected.body).toBe(200)
+    expect((await office.post(`/api/v1/documents/${id}/versions`)).statusCode).toBe(201)
+    const invoice = await document(
+      projectId,
+      { type: 'invoice', invoiceKind: 'standard', sourceDocumentId: order },
+      { finalize: false },
+    )
+    const check = (await office.get(`/api/v1/documents/${invoice}/finalize-check`)).json()
+    expect(JSON.stringify(check.warnings)).toContain('widerrufen')
   })
 
   it('limits tries per link and refuses characters the database cannot store', async () => {
